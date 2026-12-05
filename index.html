@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Abroad</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#F4EFE6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Abroad">
+<link rel="icon" href="icons/icon-32.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #F4EFE6;
+    --surface: #FFFFFF;
+    --ink: #2B241C;
+    --ink-soft: #5C5346;
+    --ink-faint: #9B9182;
+    --hairline: rgba(43, 36, 28, 0.12);
+    --shadow: rgba(43, 36, 28, 0.14);
+    --accent: #1F7A8C;
+    --accent-soft: rgba(31, 122, 140, 0.12);
+    --sos: #B23A2E;
+    --private: #6B5B95;
+    --shared: #96721C;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1C1914;
+      --surface: #26221B;
+      --ink: #F2EEE4;
+      --ink-soft: #C9C1B3;
+      --ink-faint: #857C6C;
+      --hairline: rgba(242, 238, 228, 0.14);
+      --shadow: rgba(0, 0, 0, 0.4);
+      --accent: #4FB3C4;
+      --accent-soft: rgba(79, 179, 196, 0.16);
+      --sos: #E0675A;
+      --private: #A899D1;
+      --shared: #C9A227;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { min-height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    padding: max(20px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom));
+  }
+  body.sheet-open { overflow: hidden; }
+  .page { max-width: 560px; margin: 0 auto; }
+  a { color: var(--accent); }
+  .hub-link {
+    display: inline-block;
+    color: var(--ink-soft);
+    text-decoration: none;
+    font-size: 14px;
+    padding: 6px 0;
+  }
+  .topbar { display: flex; justify-content: space-between; align-items: center; }
+  .icon-btn {
+    background: transparent;
+    border: 1px solid var(--hairline);
+    color: var(--ink-soft);
+    border-radius: 12px;
+    width: 40px; height: 40px;
+    font-size: 18px;
+    cursor: pointer;
+  }
+  h1, h2, .serif { font-family: 'Source Serif 4', Georgia, serif; }
+  h1 { font-weight: 700; font-size: 30px; margin: 8px 0 4px; }
+  .lede { color: var(--ink-soft); font-size: 15px; margin: 0 0 20px; }
+  h2 { font-weight: 600; font-size: 19px; margin: 26px 0 10px; }
+
+  .sos-btn {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    width: 100%;
+    background: var(--sos);
+    color: #fff;
+    border: 0;
+    border-radius: 18px;
+    padding: 16px;
+    font-family: inherit;
+    font-size: 17px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 2px 10px var(--shadow);
+  }
+  .sos-btn:active { transform: scale(0.98); }
+  .sos-sub { display: block; font-weight: 400; font-size: 12.5px; opacity: 0.9; }
+
+  .cards { display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    display: flex; align-items: center; gap: 16px;
+    background: var(--surface);
+    border-radius: 20px;
+    padding: 18px;
+    text-decoration: none;
+    color: inherit;
+    box-shadow: 0 2px 10px var(--shadow);
+    border-left: 6px solid var(--accent);
+    cursor: pointer;
+    transition: transform 0.08s ease;
+  }
+  .card:active { transform: scale(0.98); }
+  .card-glyph {
+    flex: 0 0 auto; width: 52px; height: 52px; border-radius: 14px;
+    background: var(--accent-soft);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px;
+  }
+  .card-text { flex: 1 1 auto; min-width: 0; }
+  .card-title { font-family: 'Source Serif 4', Georgia, serif; font-weight: 600; font-size: 20px; margin: 0 0 2px; }
+  .card-sub { color: var(--ink-soft); font-size: 13.5px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card-arrow { flex: 0 0 auto; color: var(--ink-faint); font-size: 20px; }
+
+  .ghost-btn {
+    display: block; width: 100%;
+    margin-top: 12px;
+    background: transparent;
+    border: 1px dashed var(--hairline);
+    border-radius: 14px;
+    padding: 14px;
+    color: var(--ink-soft);
+    font-family: inherit; font-size: 14px; font-weight: 600;
+    cursor: pointer;
+  }
+  .back-link {
+    background: none; border: 0; padding: 6px 0;
+    color: var(--ink-soft); font-family: inherit; font-size: 14px; cursor: pointer;
+  }
+
+  .section {
+    background: var(--surface);
+    border-radius: 18px;
+    box-shadow: 0 2px 10px var(--shadow);
+    overflow: hidden;
+  }
+  .item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 14px;
+    border-top: 1px solid var(--hairline);
+    cursor: pointer;
+  }
+  .item:first-child { border-top: 0; }
+  .item-text { flex: 1 1 auto; min-width: 0; }
+  .item-label { font-size: 12.5px; color: var(--ink-soft); margin: 0 0 2px; }
+  .item-value { font-size: 16px; margin: 0; white-space: pre-wrap; word-break: break-word; }
+  .item-value.empty { color: var(--ink-faint); font-style: italic; font-size: 14px; }
+  .item-value.note { font-size: 14.5px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .call-btn {
+    flex: 0 0 auto;
+    background: var(--accent); color: #fff; text-decoration: none;
+    border-radius: 12px; padding: 8px 12px; font-size: 14px; font-weight: 600;
+  }
+  .lvl { flex: 0 0 auto; font-size: 15px; width: 22px; text-align: center; }
+  .add-row {
+    display: block; width: 100%;
+    background: transparent; border: 0; border-top: 1px solid var(--hairline);
+    padding: 12px 14px; text-align: left;
+    color: var(--accent); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .hint { color: var(--ink-faint); font-size: 12.5px; margin: 8px 2px 0; line-height: 1.45; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--ink-soft); font-size: 12.5px; margin: 4px 0 0; }
+  .danger-link {
+    display: block; margin: 28px auto 0;
+    background: none; border: 0; color: var(--sos);
+    font-family: inherit; font-size: 14px; cursor: pointer;
+  }
+  .app-version {
+    text-align: center; font-size: 11px; color: var(--ink-faint);
+    margin-top: 32px; font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  }
+  .banner {
+    background: var(--accent-soft); color: var(--ink);
+    border-radius: 14px; padding: 12px 14px; font-size: 13.5px; margin: 0 0 16px;
+  }
+  .banner.warn { background: rgba(178, 58, 46, 0.12); }
+
+  /* Sheets */
+  .sheet-backdrop {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45);
+    display: flex; align-items: flex-end; justify-content: center;
+    z-index: 50;
+  }
+  .sheet {
+    background: var(--bg);
+    width: 100%; max-width: 560px;
+    max-height: 92vh; overflow-y: auto;
+    border-radius: 22px 22px 0 0;
+    padding: 20px 20px max(24px, env(safe-area-inset-bottom));
+  }
+  .sheet h3 { font-family: 'Source Serif 4', Georgia, serif; font-size: 21px; margin: 0 0 14px; }
+  .sheet label { display: block; font-size: 13px; color: var(--ink-soft); margin: 14px 0 6px; }
+  .sheet input[type=text], .sheet input[type=tel], .sheet input[type=password], .sheet textarea {
+    width: 100%;
+    background: var(--surface); color: var(--ink);
+    border: 1px solid var(--hairline); border-radius: 12px;
+    padding: 12px; font-family: inherit; font-size: 16px;
+  }
+  .sheet textarea { min-height: 110px; resize: vertical; }
+  .seg { display: flex; gap: 6px; }
+  .seg button {
+    flex: 1; background: var(--surface); color: var(--ink-soft);
+    border: 1px solid var(--hairline); border-radius: 12px;
+    padding: 10px 6px; font-family: inherit; font-size: 13.5px; cursor: pointer;
+  }
+  .seg button.on { border-color: var(--accent); color: var(--ink); background: var(--accent-soft); font-weight: 600; }
+  .sheet-actions { display: flex; gap: 10px; margin-top: 22px; }
+  .btn {
+    flex: 1; border: 0; border-radius: 14px; padding: 14px;
+    font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+    background: var(--surface); color: var(--ink); border: 1px solid var(--hairline);
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn.danger { color: var(--sos); }
+  .list-btn {
+    display: flex; align-items: center; gap: 12px; width: 100%;
+    background: var(--surface); border: 1px solid var(--hairline); border-radius: 14px;
+    padding: 12px 14px; margin-top: 8px;
+    color: var(--ink); font-family: inherit; font-size: 16px; text-align: left; cursor: pointer;
+  }
+  .big-value {
+    background: var(--surface); border-radius: 16px; padding: 18px;
+    font-size: 24px; white-space: pre-wrap; word-break: break-word; margin: 4px 0 0;
+  }
+  .error { color: var(--sos); font-size: 13.5px; margin: 8px 0 0; }
+
+  /* Helper mode */
+  .helper {
+    position: fixed; inset: 0; z-index: 60;
+    background: #FFFFFF; color: #111;
+    overflow-y: auto;
+    padding: max(16px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom));
+  }
+  .helper-inner { max-width: 600px; margin: 0 auto; }
+  .helper-close {
+    display: block; margin-left: auto; background: #EEE; color: #333; border: 0; border-radius: 12px;
+    padding: 8px 12px; font-family: inherit; font-size: 13px; cursor: pointer;
+  }
+  .helper-head { background: #B23A2E; color: #fff; border-radius: 18px; padding: 18px; margin: 12px 0 18px; }
+  .helper-head .h-big { font-size: 26px; font-weight: 700; margin: 0; line-height: 1.25; }
+  .helper-head .h-local { font-size: 22px; margin: 6px 0 0; line-height: 1.35; }
+  .helper-head .h-small { font-size: 16px; margin: 10px 0 0; opacity: 0.95; }
+  .h-group { font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; color: #666; margin: 22px 0 8px; }
+  .h-item { border-bottom: 1px solid #DDD; padding: 10px 0; }
+  .h-label { font-size: 15px; color: #555; margin: 0; }
+  .h-label .loc { color: #777; }
+  .h-value { font-size: 24px; font-weight: 600; margin: 2px 0 0; white-space: pre-wrap; word-break: break-word; }
+  .h-value a { color: #0B5FA5; text-decoration: none; }
+  .h-call { display: inline-block; margin-top: 6px; background: #0B5FA5; color: #fff; text-decoration: none; border-radius: 12px; padding: 8px 14px; font-size: 16px; }
+  .h-empty { font-size: 16px; color: #666; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="page" id="app"></div>
+<div id="sheetRoot"></div>
+<div id="helperRoot"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var APP_VERSION = '1.0';
+  var STORE_KEY = 'abroad.data.v1';
+
+  /* ---------- Fixed content ---------- */
+
+  var LEVELS = {
+    private: { icon: '🔒', name: 'Privat', desc: 'Bara på din telefon, låst med PIN-kod.' },
+    shared: { icon: '👨‍👧', name: 'Delad', desc: 'För familjen. Delning mellan telefoner kommer i en senare version.' },
+    helper: { icon: '🆘', name: 'Hjälpare', desc: 'Delad, och visas också i hjälparläget för den som hjälper dig.' }
+  };
+
+  // Phrases shown at the top of helper mode, in English + the country's language.
+  var PHRASES = {
+    en: { title: 'Emergency information', help: 'I need help. Please read this.', call: 'Please call', from: 'I am from Sweden.' },
+    th: { title: 'ข้อมูลฉุกเฉิน', help: 'ฉันต้องการความช่วยเหลือ กรุณาอ่านข้อมูลนี้', call: 'กรุณาโทร', from: 'ฉันมาจากประเทศสวีเดน' },
+    fr: { title: "Informations d'urgence", help: "J'ai besoin d'aide. Veuillez lire ceci.", call: 'Veuillez appeler', from: 'Je viens de Suède.' },
+    de: { title: 'Notfallinformationen', help: 'Ich brauche Hilfe. Bitte lesen Sie dies.', call: 'Bitte rufen Sie an', from: 'Ich komme aus Schweden.' },
+    nl: { title: 'Noodinformatie', help: 'Ik heb hulp nodig. Lees dit alstublieft.', call: 'Bel alstublieft', from: 'Ik kom uit Zweden.' },
+    et: { title: 'Hädaabiteave', help: 'Ma vajan abi. Palun lugege seda.', call: 'Palun helistage', from: 'Ma olen Rootsist.' },
+    lv: { title: 'Ārkārtas informācija', help: 'Man vajadzīga palīdzība. Lūdzu, izlasiet šo.', call: 'Lūdzu, zvaniet', from: 'Esmu no Zviedrijas.' },
+    lt: { title: 'Informacija skubiu atveju', help: 'Man reikia pagalbos. Prašau perskaityti.', call: 'Prašau paskambinti', from: 'Esu iš Švedijos.' },
+    ko: { title: '응급 정보', help: '도움이 필요합니다. 이것을 읽어 주세요.', call: '전화해 주세요', from: '저는 스웨덴에서 왔습니다.' },
+    zh: { title: '紧急信息', help: '我需要帮助。请阅读以下内容。', call: '请拨打', from: '我来自瑞典。' }
+  };
+
+  // Labels for the built-in fields, so helper mode can show them in English + local language.
+  var LABELS = {
+    name:        { en: 'Name', th: 'ชื่อ', fr: 'Nom', de: 'Name', nl: 'Naam', et: 'Nimi', lv: 'Vārds', lt: 'Vardas', ko: '이름', zh: '姓名' },
+    dob:         { en: 'Date of birth', th: 'วันเกิด', fr: 'Date de naissance', de: 'Geburtsdatum', nl: 'Geboortedatum', et: 'Sünniaeg', lv: 'Dzimšanas datums', lt: 'Gimimo data', ko: '생년월일', zh: '出生日期' },
+    blood:       { en: 'Blood type', th: 'กรุ๊ปเลือด', fr: 'Groupe sanguin', de: 'Blutgruppe', nl: 'Bloedgroep', et: 'Veregrupp', lv: 'Asinsgrupa', lt: 'Kraujo grupė', ko: '혈액형', zh: '血型' },
+    allergies:   { en: 'Allergies', th: 'อาการแพ้', fr: 'Allergies', de: 'Allergien', nl: 'Allergieën', et: 'Allergiad', lv: 'Alerģijas', lt: 'Alergijos', ko: '알레르기', zh: '过敏' },
+    meds:        { en: 'Medication', th: 'ยาที่ใช้ประจำ', fr: 'Médicaments', de: 'Medikamente', nl: 'Medicijnen', et: 'Ravimid', lv: 'Medikamenti', lt: 'Vaistai', ko: '복용 중인 약', zh: '正在服用的药物' },
+    conditions:  { en: 'Medical conditions', th: 'โรคประจำตัว', fr: 'Antécédents médicaux', de: 'Vorerkrankungen', nl: 'Medische aandoeningen', et: 'Kroonilised haigused', lv: 'Hroniskas slimības', lt: 'Lėtinės ligos', ko: '기저질환', zh: '慢性病' },
+    ice:         { en: 'Emergency contact', th: 'ผู้ติดต่อกรณีฉุกเฉิน', fr: "Contact d'urgence", de: 'Notfallkontakt', nl: 'Contactpersoon in noodgevallen', et: 'Kontaktisik hädaolukorras', lv: 'Kontaktpersona ārkārtas gadījumā', lt: 'Kontaktinis asmuo skubiu atveju', ko: '비상 연락처', zh: '紧急联系人' },
+    ins_company: { en: 'Insurance company', th: 'บริษัทประกัน', fr: "Compagnie d'assurance", de: 'Versicherung', nl: 'Verzekeringsmaatschappij', et: 'Kindlustusselts', lv: 'Apdrošināšanas kompānija', lt: 'Draudimo bendrovė', ko: '보험 회사', zh: '保险公司' },
+    ins_policy:  { en: 'Insurance policy number', th: 'เลขกรมธรรม์', fr: 'Numéro de contrat', de: 'Versicherungsnummer', nl: 'Polisnummer', et: 'Poliisi number', lv: 'Polises numurs', lt: 'Poliso numeris', ko: '보험 증권 번호', zh: '保单号码' },
+    ins_phone:   { en: 'Insurance emergency line', th: 'สายด่วนประกัน', fr: "Assistance de l'assurance", de: 'Notrufnummer der Versicherung', nl: 'Alarmnummer van de verzekering', et: 'Kindlustuse hädaabinumber', lv: 'Apdrošināšanas palīdzības tālrunis', lt: 'Draudimo pagalbos linija', ko: '보험 긴급 연락처', zh: '保险紧急热线' },
+    hotel:       { en: 'Hotel', th: 'โรงแรม', fr: 'Hôtel', de: 'Hotel', nl: 'Hotel', et: 'Hotell', lv: 'Viesnīca', lt: 'Viešbutis', ko: '호텔', zh: '酒店' },
+    address:     { en: 'Address', th: 'ที่อยู่', fr: 'Adresse', de: 'Adresse', nl: 'Adres', et: 'Aadress', lv: 'Adrese', lt: 'Adresas', ko: '주소', zh: '地址' },
+    hotel_phone: { en: 'Hotel phone', th: 'โทรศัพท์โรงแรม', fr: "Téléphone de l'hôtel", de: 'Telefon des Hotels', nl: 'Telefoon hotel', et: 'Hotelli telefon', lv: 'Viesnīcas tālrunis', lt: 'Viešbučio telefonas', ko: '호텔 전화번호', zh: '酒店电话' },
+    dates:       { en: 'Dates of stay', th: 'วันที่เข้าพัก', fr: 'Dates du séjour', de: 'Aufenthaltsdaten', nl: 'Verblijfsdata', et: 'Viibimise kuupäevad', lv: 'Uzturēšanās datumi', lt: 'Viešnagės datos', ko: '숙박 날짜', zh: '入住日期' }
+  };
+
+  // Country catalog. Emergency numbers are a starting point: double-check before travel.
+  var CATALOG = {
+    TH: { name: 'Thailand', flag: '🇹🇭', lang: 'th', numbers: [['Polis', 'Police', '191'], ['Ambulans', 'Ambulance', '1669'], ['Turistpolis (talar engelska)', 'Tourist police', '1155'], ['Brandkår', 'Fire', '199']] },
+    FR: { name: 'Frankrike', flag: '🇫🇷', lang: 'fr', numbers: [['Larmnummer', 'Emergency', '112'], ['Ambulans (SAMU)', 'Ambulance', '15'], ['Polis', 'Police', '17'], ['Brandkår', 'Fire', '18']] },
+    GB: { name: 'England', flag: '🇬🇧', lang: 'en', numbers: [['Larmnummer', 'Emergency', '999'], ['Larmnummer (även)', 'Emergency', '112'], ['Sjukvårdsrådgivning (NHS)', 'NHS non-urgent', '111']] },
+    NL: { name: 'Nederländerna', flag: '🇳🇱', lang: 'nl', numbers: [['Larmnummer', 'Emergency', '112'], ['Polis, ej akut', 'Police non-emergency', '0900 8844']] },
+    DE: { name: 'Tyskland', flag: '🇩🇪', lang: 'de', numbers: [['Ambulans och brand', 'Ambulance & fire', '112'], ['Polis', 'Police', '110'], ['Jourläkare, ej akut', 'On-call doctor', '116117']] },
+    EE: { name: 'Estland', flag: '🇪🇪', lang: 'et', numbers: [['Larmnummer', 'Emergency', '112']] },
+    LV: { name: 'Lettland', flag: '🇱🇻', lang: 'lv', numbers: [['Larmnummer', 'Emergency', '112'], ['Polis', 'Police', '110'], ['Ambulans', 'Ambulance', '113']] },
+    LT: { name: 'Litauen', flag: '🇱🇹', lang: 'lt', numbers: [['Larmnummer', 'Emergency', '112']] },
+    US: { name: 'USA', flag: '🇺🇸', lang: 'en', numbers: [['Larmnummer', 'Emergency', '911']] },
+    KR: { name: 'Sydkorea', flag: '🇰🇷', lang: 'ko', numbers: [['Polis', 'Police', '112'], ['Ambulans och brand', 'Ambulance & fire', '119'], ['Turistinfo på engelska', 'Travel helpline', '1330']] },
+    SG: { name: 'Singapore', flag: '🇸🇬', lang: 'zh', numbers: [['Polis', 'Police', '999'], ['Ambulans och brand', 'Ambulance & fire', '995']] }
+  };
+  var CATALOG_ORDER = ['TH', 'FR', 'GB', 'NL', 'DE', 'EE', 'LV', 'LT', 'US', 'KR', 'SG'];
+
+  /* ---------- Data ---------- */
+
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function item(label, opts) {
+    opts = opts || {};
+    return { id: uid(), key: opts.key || null, label: label, en: opts.en || '', value: opts.value || '', kind: opts.kind || 'text', level: opts.level || 'shared' };
+  }
+
+  function defaultGeneral() {
+    return [
+      { id: 'card', title: 'Nödkort', items: [
+        item('Namn', { key: 'name', level: 'helper' }),
+        item('Födelsedatum', { key: 'dob', level: 'helper' }),
+        item('Blodgrupp', { key: 'blood', level: 'helper' }),
+        item('Allergier', { key: 'allergies', level: 'helper' }),
+        item('Mediciner', { key: 'meds', level: 'helper' }),
+        item('Sjukdomar och tillstånd', { key: 'conditions', level: 'helper', kind: 'note' }),
+        item('Anhörig att ringa', { key: 'ice', level: 'helper', kind: 'phone' })
+      ] },
+      { id: 'ins', title: 'Försäkring', items: [
+        item('Försäkringsbolag', { key: 'ins_company', level: 'helper' }),
+        item('Försäkringsnummer', { key: 'ins_policy', level: 'helper' }),
+        item('Larmnummer till försäkringen', { key: 'ins_phone', level: 'helper', kind: 'phone' }),
+        item('Vad man ska säga när man ringer', { kind: 'note', level: 'shared' })
+      ] },
+      { id: 'home', title: 'Nummer hem', items: [
+        item('UD:s jourtelefon (dygnet runt)', { kind: 'phone', value: '+46 8 405 50 05', en: 'Swedish Ministry for Foreign Affairs, 24 h', level: 'shared' }),
+        item('Spärra bankkort', { kind: 'phone', level: 'shared' }),
+        item('Vårdcentral hemma', { kind: 'phone', level: 'shared' })
+      ] },
+      { id: 'tips', title: 'Tips som gäller överallt', items: [] }
+    ];
+  }
+
+  function newCountry(code, customName) {
+    var c = CATALOG[code];
+    var numbers = c ? c.numbers.map(function (n) { return item(n[0], { kind: 'phone', value: n[2], en: n[1], level: 'shared' }); }) : [];
+    var tips = [];
+    if (code === 'TH') tips.push(item('Simkort: vilket bolag ska vi välja?', { kind: 'note', level: 'shared' }));
+    return {
+      code: c ? code : 'X' + uid(),
+      name: c ? c.name : customName,
+      flag: c ? c.flag : '🌍',
+      lang: c ? c.lang : 'en',
+      sections: [
+        { id: 'emergency', title: 'Larmnummer', items: numbers },
+        { id: 'embassy', title: 'Svenska ambassaden', items: [
+          item('Ambassadens telefon', { kind: 'phone', en: 'Swedish Embassy', level: 'shared' }),
+          item('Ambassadens adress', { en: 'Swedish Embassy address', level: 'shared' })
+        ] },
+        { id: 'trip', title: 'Den här resan', items: [
+          item('Hotell', { key: 'hotel', level: 'helper' }),
+          item('Adress', { key: 'address', level: 'helper' }),
+          item('Hotellets telefon', { key: 'hotel_phone', kind: 'phone', level: 'helper' }),
+          item('Datum', { key: 'dates', level: 'shared' })
+        ] },
+        { id: 'tips', title: 'Tips och anteckningar', items: tips }
+      ]
+    };
+  }
+
+  function defaultState() {
+    return { schema: 1, general: defaultGeneral(), countries: [newCountry('TH')], lastCountry: 'TH', pin: null };
+  }
+
+  var state;
+  var storageOk = true;
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      state = raw ? JSON.parse(raw) : defaultState();
+      if (!raw) save();
+    } catch (e) {
+      state = defaultState();
+      storageOk = false;
+    }
+  }
+  function save() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      storageOk = true;
+    } catch (e) {
+      storageOk = false;
+      alert('Kunde inte spara på telefonen. Exportera en säkerhetskopia om du kan.');
+    }
+  }
+
+  /* ---------- PIN and encryption for private items ---------- */
+
+  var vaultKey = null;      // CryptoKey while unlocked, kept in memory only
+  var plain = {};           // item id -> decrypted value while unlocked
+  var PBKDF2_ITER = 250000;
+
+  function b64(buf) { var s = ''; var b = new Uint8Array(buf); for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); }
+  function unb64(str) { var s = atob(str); var b = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; }
+
+  function deriveKey(pin, saltB64, iter) {
+    var enc = new TextEncoder();
+    return crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, ['deriveKey']).then(function (base) {
+      return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: unb64(saltB64), iterations: iter, hash: 'SHA-256' },
+        base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    });
+  }
+  function encryptWith(key, text) {
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, new TextEncoder().encode(text)).then(function (ct) {
+      return { iv: b64(iv), ct: b64(ct) };
+    });
+  }
+  function decryptWith(key, blob) {
+    return crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(blob.iv) }, key, unb64(blob.ct)).then(function (pt) {
+      return new TextDecoder().decode(pt);
+    });
+  }
+
+  function allItems() {
+    var out = [];
+    state.general.forEach(function (s) { s.items.forEach(function (it) { out.push(it); }); });
+    state.countries.forEach(function (c) { c.sections.forEach(function (s) { s.items.forEach(function (it) { out.push(it); }); }); });
+    return out;
+  }
+
+  function createPin(pin) {
+    var salt = b64(crypto.getRandomValues(new Uint8Array(16)));
+    return deriveKey(pin, salt, PBKDF2_ITER).then(function (key) {
+      return encryptWith(key, 'abroad-ok').then(function (check) {
+        state.pin = { salt: salt, iter: PBKDF2_ITER, check: check };
+        vaultKey = key;
+        plain = {};
+        save();
+      });
+    });
+  }
+
+  function unlock(pin) {
+    return deriveKey(pin, state.pin.salt, state.pin.iter).then(function (key) {
+      return decryptWith(key, state.pin.check).then(function () {
+        vaultKey = key;
+        plain = {};
+        var jobs = allItems().filter(function (it) { return it.enc; }).map(function (it) {
+          return decryptWith(key, it.enc).then(function (v) { plain[it.id] = v; }, function () { plain[it.id] = ''; });
+        });
+        return Promise.all(jobs);
+      });
+    });
+  }
+
+  function lock() { vaultKey = null; plain = {}; }
+
+  // Re-encrypts every private item with a new PIN. Must be unlocked.
+  function changePin(newPin) {
+    var values = {};
+    allItems().forEach(function (it) { if (it.enc) values[it.id] = plain[it.id] || ''; });
+    return createPin(newPin).then(function () {
+      var jobs = allItems().filter(function (it) { return it.enc; }).map(function (it) {
+        return encryptWith(vaultKey, values[it.id]).then(function (blob) { it.enc = blob; plain[it.id] = values[it.id]; });
+      });
+      return Promise.all(jobs).then(save);
+    });
+  }
+
+  function forgetPin() {
+    allItems().forEach(function (it) { if (it.enc) { delete it.enc; it.value = ''; } });
+    state.pin = null;
+    lock();
+    save();
+  }
+
+  // Locks again whenever the app goes to the background.
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && vaultKey) { lock(); closeHelper(); closeSheet(); render(); }
+  });
+
+  function valueOf(it) {
+    if (it.level === 'private' && it.enc) return vaultKey ? (plain[it.id] || '') : null;
+    return it.value || '';
+  }
+
+  /* ---------- Helpers ---------- */
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function telHref(v) { return 'tel:' + String(v).replace(/[^0-9+*#]/g, ''); }
+  function $(id) { return document.getElementById(id); }
+
+  function findCountry(code) {
+    for (var i = 0; i < state.countries.length; i++) if (state.countries[i].code === code) return state.countries[i];
+    return null;
+  }
+  function sectionsFor(scope) { return scope === 'general' ? state.general : (findCountry(scope) || { sections: [] }).sections; }
+  function findSection(scope, sectionId) {
+    var secs = sectionsFor(scope);
+    for (var i = 0; i < secs.length; i++) if (secs[i].id === sectionId) return secs[i];
+    return null;
+  }
+  function findItem(scope, sectionId, itemId) {
+    var sec = findSection(scope, sectionId);
+    if (!sec) return null;
+    for (var i = 0; i < sec.items.length; i++) if (sec.items[i].id === itemId) return sec.items[i];
+    return null;
+  }
+
+  /* ---------- Views ---------- */
+
+  function route() {
+    var h = location.hash.replace(/^#/, '');
+    if (h === 'general') return { view: 'scope', scope: 'general' };
+    if (h.indexOf('c=') === 0) {
+      var code = decodeURIComponent(h.slice(2));
+      if (findCountry(code)) return { view: 'scope', scope: code };
+    }
+    return { view: 'home' };
+  }
+
+  function render() {
+    var r = route();
+    var html = '';
+    if (r.view === 'home') html = renderHome();
+    else html = renderScope(r.scope);
+    html += '<div class="app-version">Abroad v' + APP_VERSION + '</div>';
+    $('app').innerHTML = html;
+  }
+
+  function topbar(left) {
+    return '<div class="topbar">' + left +
+      '<button class="icon-btn" data-act="settings" aria-label="Inställningar" title="Inställningar">⚙︎</button></div>';
+  }
+
+  function renderHome() {
+    var cur = findCountry(state.lastCountry) || state.countries[0];
+    var html = topbar('<a class="hub-link" href="https://karmadonkey.github.io/Familjeappar/">← Familjeappar</a>');
+    html += '<h1>Abroad</h1><p class="lede">Viktigt att ha till hands när vi är utomlands.</p>';
+    if (!storageOk) html += '<div class="banner warn">Telefonen tillåter inte att appen sparar. Ändringar kan försvinna.</div>';
+    html += '<button class="sos-btn" data-act="helper" data-scope="' + esc(cur ? cur.code : 'general') + '">🆘 Visa för hjälpare' +
+      '<span class="sos-sub">' + (cur ? esc(cur.flag + ' ' + cur.name) : 'Allmänt') + '</span></button>';
+
+    html += '<h2>Allmänt</h2><div class="cards">';
+    html += '<a class="card" href="#general"><div class="card-glyph">🧳</div><div class="card-text">' +
+      '<p class="card-title">Gäller alla resor</p><p class="card-sub">Nödkort, försäkring, nummer hem, tips</p></div><div class="card-arrow">›</div></a>';
+    html += '</div>';
+
+    html += '<h2>Länder</h2><div class="cards">';
+    state.countries.forEach(function (c) {
+      var hotel = findItemByKey(c, 'hotel');
+      var hv = hotel ? valueOf(hotel) : '';
+      var sub = hv ? '🏨 ' + hv : 'Larmnummer, ambassad, resa, tips';
+      html += '<a class="card" href="#c=' + encodeURIComponent(c.code) + '"><div class="card-glyph">' + esc(c.flag) + '</div><div class="card-text">' +
+        '<p class="card-title">' + esc(c.name) + '</p><p class="card-sub">' + esc(sub) + '</p></div><div class="card-arrow">›</div></a>';
+    });
+    html += '</div>';
+    html += '<button class="ghost-btn" data-act="add-country">+ Lägg till land</button>';
+    return html;
+  }
+
+  function findItemByKey(country, key) {
+    for (var i = 0; i < country.sections.length; i++) {
+      var its = country.sections[i].items;
+      for (var j = 0; j < its.length; j++) if (its[j].key === key) return its[j];
+    }
+    return null;
+  }
+
+  function renderScope(scope) {
+    var isGeneral = scope === 'general';
+    var c = isGeneral ? null : findCountry(scope);
+    if (c && state.lastCountry !== c.code) { state.lastCountry = c.code; save(); }
+    var html = topbar('<button class="back-link" data-act="home">← Abroad</button>');
+    html += '<h1>' + (isGeneral ? '🧳 Gäller alla resor' : esc(c.flag + ' ' + c.name)) + '</h1>';
+    html += '<div class="legend"><span>🔒 Privat</span><span>👨‍👧 Delad</span><span>🆘 Visas för hjälpare</span></div>';
+    if (!isGeneral) {
+      html += '<div style="margin-top:16px"><button class="sos-btn" data-act="helper" data-scope="' + esc(c.code) + '">🆘 Visa för hjälpare</button></div>';
+    }
+    var hasLocked = state.pin && !vaultKey && sectionsFor(scope).some(function (s) { return s.items.some(function (it) { return it.enc; }); });
+    if (hasLocked) html += '<div class="banner" style="margin-top:16px">Privata uppgifter är låsta. <a href="#" data-act="unlock">Lås upp med PIN</a></div>';
+
+    sectionsFor(scope).forEach(function (sec) {
+      html += '<h2>' + esc(sec.title) + '</h2><div class="section">';
+      sec.items.forEach(function (it) {
+        var v = valueOf(it);
+        var lv = LEVELS[it.level] || LEVELS.shared;
+        var valHtml;
+        if (v === null) valHtml = '<p class="item-value empty">🔒 Låst</p>';
+        else if (!v) valHtml = '<p class="item-value empty">Inte ifyllt</p>';
+        else valHtml = '<p class="item-value' + (it.kind === 'note' ? ' note' : '') + '">' + esc(v) + '</p>';
+        html += '<div class="item" data-act="view-item" data-scope="' + esc(scope) + '" data-sec="' + esc(sec.id) + '" data-id="' + esc(it.id) + '">' +
+          '<div class="item-text"><p class="item-label">' + esc(it.label) + '</p>' + valHtml + '</div>' +
+          (it.kind === 'phone' && v ? '<a class="call-btn" href="' + esc(telHref(v)) + '" data-act="call">Ring</a>' : '') +
+          '<span class="lvl" title="' + esc(lv.name) + '">' + lv.icon + '</span></div>';
+      });
+      html += '<button class="add-row" data-act="add-item" data-scope="' + esc(scope) + '" data-sec="' + esc(sec.id) + '">+ Lägg till</button></div>';
+      if (sec.id === 'emergency') html += '<p class="hint">Numren är ifyllda från början. Dubbelkolla dem före resan.</p>';
+    });
+
+    if (!isGeneral) html += '<button class="danger-link" data-act="remove-country" data-scope="' + esc(c.code) + '">Ta bort ' + esc(c.name) + ' från Abroad</button>';
+    return html;
+  }
+
+  /* ---------- Sheets ---------- */
+
+  function openSheet(html, onMount) {
+    $('sheetRoot').innerHTML = '<div class="sheet-backdrop" id="sheetBackdrop"><div class="sheet" role="dialog" aria-modal="true">' + html + '</div></div>';
+    document.body.classList.add('sheet-open');
+    $('sheetBackdrop').addEventListener('click', function (e) { if (e.target.id === 'sheetBackdrop') closeSheet(); });
+    if (onMount) onMount();
+  }
+  function closeSheet() { $('sheetRoot').innerHTML = ''; document.body.classList.remove('sheet-open'); }
+
+  function segHtml(name, options, current) {
+    return '<div class="seg" data-seg="' + name + '">' + options.map(function (o) {
+      return '<button type="button" data-val="' + o[0] + '" class="' + (o[0] === current ? 'on' : '') + '">' + o[1] + '</button>';
+    }).join('') + '</div>';
+  }
+  function wireSeg(name, onChange) {
+    var el = document.querySelector('[data-seg="' + name + '"]');
+    el.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      Array.prototype.forEach.call(el.children, function (x) { x.classList.toggle('on', x === b); });
+      if (onChange) onChange(b.getAttribute('data-val'));
+    });
+  }
+  function segVal(name) { var b = document.querySelector('[data-seg="' + name + '"] .on'); return b ? b.getAttribute('data-val') : null; }
+
+  function viewItemSheet(scope, secId, itemId) {
+    var it = findItem(scope, secId, itemId); if (!it) return;
+    var v = valueOf(it);
+    if (v === null) { pinSheet('unlock', function () { viewItemSheet(scope, secId, itemId); }); return; }
+    if (!v) { editItemSheet(scope, secId, itemId); return; }
+    var lv = LEVELS[it.level] || LEVELS.shared;
+    var html = '<h3>' + esc(it.label) + '</h3><div class="big-value">' + esc(v) + '</div>' +
+      '<p class="hint">' + lv.icon + ' ' + esc(lv.name) + '</p><div class="sheet-actions">';
+    if (it.kind === 'phone') html += '<a class="btn primary" style="text-align:center;text-decoration:none" href="' + esc(telHref(v)) + '">Ring</a>';
+    html += '<button class="btn" id="copyBtn">Kopiera</button><button class="btn" id="editBtn">Ändra</button></div>' +
+      '<div class="sheet-actions"><button class="btn" id="closeBtn">Stäng</button></div>';
+    openSheet(html, function () {
+      $('copyBtn').onclick = function () {
+        if (navigator.clipboard) navigator.clipboard.writeText(v).then(function () { $('copyBtn').textContent = 'Kopierat ✓'; }, function () {});
+      };
+      $('editBtn').onclick = function () { editItemSheet(scope, secId, itemId); };
+      $('closeBtn').onclick = closeSheet;
+    });
+  }
+
+  function editItemSheet(scope, secId, itemId) {
+    var it = itemId ? findItem(scope, secId, itemId) : null;
+    var isNew = !it;
+    if (it && it.enc && !vaultKey) { pinSheet('unlock', function () { editItemSheet(scope, secId, itemId); }); return; }
+    var cur = it ? { label: it.label, en: it.en, value: valueOf(it) || '', kind: it.kind, level: it.level, key: it.key }
+                 : { label: '', en: '', value: '', kind: 'text', level: 'shared', key: null };
+
+    var html = '<h3>' + (isNew ? 'Ny uppgift' : 'Ändra uppgift') + '</h3>' +
+      '<label for="fLabel">Rubrik</label><input type="text" id="fLabel" value="' + esc(cur.label) + '" placeholder="t.ex. Hotellets bokningsnummer">' +
+      '<label>Typ</label>' + segHtml('kind', [['text', 'Text'], ['phone', 'Telefon'], ['note', 'Anteckning']], cur.kind) +
+      '<label for="fValue">Uppgift</label><div id="valueWrap"></div>' +
+      '<label>Vem får se den?</label>' + segHtml('level', [['private', '🔒 Privat'], ['shared', '👨‍👧 Delad'], ['helper', '🆘 Hjälpare']], cur.level) +
+      '<p class="hint" id="levelHint"></p>' +
+      '<div id="enWrap"><label for="fEn">Rubrik på engelska (visas för hjälparen)</label>' +
+      '<input type="text" id="fEn" value="' + esc(cur.en) + '" placeholder="t.ex. Booking number"></div>' +
+      '<p class="error" id="formErr" hidden></p>' +
+      '<div class="sheet-actions"><button class="btn" id="cancelBtn">Avbryt</button><button class="btn primary" id="saveBtn">Spara</button></div>' +
+      (isNew ? '' : '<div class="sheet-actions"><button class="btn danger" id="deleteBtn">Ta bort uppgiften</button></div>');
+
+    openSheet(html, function () {
+      function drawValue(kind) {
+        var val = $('fValue') ? $('fValue').value : cur.value;
+        $('valueWrap').innerHTML = kind === 'note'
+          ? '<textarea id="fValue">' + esc(val) + '</textarea>'
+          : '<input type="' + (kind === 'phone' ? 'tel' : 'text') + '" id="fValue" value="' + esc(val) + '">';
+      }
+      function drawLevel(level) {
+        $('levelHint').textContent = LEVELS[level].desc;
+        $('enWrap').hidden = !(level === 'helper' && !cur.key);
+      }
+      drawValue(cur.kind); drawLevel(cur.level);
+      wireSeg('kind', drawValue);
+      wireSeg('level', drawLevel);
+      $('cancelBtn').onclick = closeSheet;
+      if (!isNew) $('deleteBtn').onclick = function () {
+        if (!confirm('Ta bort "' + (it.label || 'uppgiften') + '"?')) return;
+        var sec = findSection(scope, secId);
+        sec.items = sec.items.filter(function (x) { return x.id !== it.id; });
+        delete plain[it.id];
+        save(); closeSheet(); render();
+      };
+      $('saveBtn').onclick = function () {
+        var label = $('fLabel').value.trim();
+        if (!label) { $('formErr').textContent = 'Skriv en rubrik.'; $('formErr').hidden = false; return; }
+        var data = { label: label, en: $('fEn').value.trim(), value: $('fValue').value.trim(), kind: segVal('kind'), level: segVal('level') };
+        var go = function () { saveItem(scope, secId, it, data).then(function () { closeSheet(); render(); }); };
+        if (data.level === 'private' && !vaultKey) {
+          pinSheet(state.pin ? 'unlock' : 'create', function () { go(); });
+        } else go();
+      };
+    });
+  }
+
+  function saveItem(scope, secId, it, data) {
+    var sec = findSection(scope, secId);
+    if (!it) { it = item(data.label); sec.items.push(it); }
+    it.label = data.label; it.en = data.en; it.kind = data.kind; it.level = data.level;
+    if (data.level === 'private') {
+      return encryptWith(vaultKey, data.value).then(function (blob) {
+        it.enc = blob; it.value = ''; plain[it.id] = data.value; save();
+      });
+    }
+    delete it.enc; delete plain[it.id];
+    it.value = data.value;
+    save();
+    return Promise.resolve();
+  }
+
+  function pinSheet(mode, onDone) {
+    // mode: 'create' | 'unlock' | 'change'
+    var titles = { create: 'Välj en PIN-kod', unlock: 'Lås upp', change: 'Ny PIN-kod' };
+    var html = '<h3>' + titles[mode] + '</h3>';
+    if (mode === 'create' || mode === 'change') {
+      html += '<p class="hint">PIN-koden låser och krypterar dina privata uppgifter. Välj minst 6 siffror. ' +
+        'Om du glömmer den går de privata uppgifterna inte att få tillbaka.</p>' +
+        '<label for="pin1">PIN-kod</label><input type="password" inputmode="numeric" autocomplete="off" id="pin1">' +
+        '<label for="pin2">Samma PIN-kod igen</label><input type="password" inputmode="numeric" autocomplete="off" id="pin2">';
+    } else {
+      html += '<label for="pin1">PIN-kod</label><input type="password" inputmode="numeric" autocomplete="off" id="pin1">';
+    }
+    html += '<p class="error" id="pinErr" hidden></p><div class="sheet-actions"><button class="btn" id="pinCancel">Avbryt</button>' +
+      '<button class="btn primary" id="pinOk">' + (mode === 'unlock' ? 'Lås upp' : 'Spara') + '</button></div>';
+    openSheet(html, function () {
+      $('pin1').focus();
+      function err(msg) { $('pinErr').textContent = msg; $('pinErr').hidden = false; $('pinOk').disabled = false; }
+      $('pinCancel').onclick = closeSheet;
+      $('pin1').addEventListener('keydown', function (e) { if (e.key === 'Enter' && mode === 'unlock') $('pinOk').click(); });
+      $('pinOk').onclick = function () {
+        var p1 = $('pin1').value;
+        $('pinOk').disabled = true;
+        if (mode === 'unlock') {
+          unlock(p1).then(function () { closeSheet(); render(); if (onDone) onDone(); }, function () { err('Fel PIN-kod.'); });
+          return;
+        }
+        if (p1.length < 6) return err('Välj minst 6 tecken.');
+        if (p1 !== $('pin2').value) return err('PIN-koderna är inte lika.');
+        var job = mode === 'change' ? changePin(p1) : createPin(p1);
+        job.then(function () { closeSheet(); render(); if (onDone) onDone(); }, function () { err('Något gick fel. Försök igen.'); });
+      };
+    });
+  }
+
+  function addCountrySheet() {
+    var have = {}; state.countries.forEach(function (c) { have[c.code] = true; });
+    var html = '<h3>Lägg till land</h3>';
+    CATALOG_ORDER.filter(function (k) { return !have[k]; }).forEach(function (k) {
+      html += '<button class="list-btn" data-code="' + k + '"><span style="font-size:24px">' + CATALOG[k].flag + '</span>' + esc(CATALOG[k].name) + '</button>';
+    });
+    html += '<label for="customCountry">Annat land</label><input type="text" id="customCountry" placeholder="Landets namn">' +
+      '<p class="hint">För andra länder fyller du själv i larmnumren. Hjälparläget visas då på engelska.</p>' +
+      '<div class="sheet-actions"><button class="btn" id="ccCancel">Avbryt</button><button class="btn primary" id="ccAdd">Lägg till</button></div>';
+    openSheet(html, function () {
+      function add(code, name) {
+        var c = newCountry(code, name);
+        state.countries.push(c); state.lastCountry = c.code; save(); closeSheet();
+        location.hash = 'c=' + encodeURIComponent(c.code);
+        render();
+      }
+      Array.prototype.forEach.call(document.querySelectorAll('.list-btn[data-code]'), function (b) {
+        b.onclick = function () { add(b.getAttribute('data-code')); };
+      });
+      $('ccCancel').onclick = closeSheet;
+      $('ccAdd').onclick = function () { var n = $('customCountry').value.trim(); if (n) add(null, n); };
+    });
+  }
+
+  function settingsSheet() {
+    var html = '<h3>Inställningar</h3>';
+    html += '<h2 style="margin-top:6px">PIN-kod</h2>';
+    if (!state.pin) {
+      html += '<p class="hint">Ingen PIN-kod ännu. Du får välja en första gången du sparar något som 🔒 Privat.</p>' +
+        '<button class="list-btn" id="sPinCreate">Välj PIN-kod</button>';
+    } else {
+      html += '<p class="hint">' + (vaultKey ? 'Upplåst nu. Appen låser sig själv när du lämnar den.' : 'Låst.') + '</p>';
+      html += vaultKey ? '<button class="list-btn" id="sLock">🔒 Lås nu</button><button class="list-btn" id="sPinChange">Byt PIN-kod</button>'
+                       : '<button class="list-btn" id="sUnlock">Lås upp</button>';
+      html += '<button class="list-btn" id="sPinForgot">Jag har glömt PIN-koden</button>';
+    }
+    html += '<h2>Säkerhetskopia</h2>' +
+      '<p class="hint">Allt sparas bara på den här telefonen. Om du tar bort Abroad från hemskärmen kan uppgifterna försvinna. ' +
+      'Exportera då och då och spara filen i till exempel OneDrive eller Filer. Privata uppgifter är krypterade även i filen.</p>' +
+      '<button class="list-btn" id="sExport">⬆︎ Exportera säkerhetskopia</button>' +
+      '<button class="list-btn" id="sImport">⬇︎ Läs in säkerhetskopia</button>' +
+      '<input type="file" id="importFile" accept="application/json,.json" hidden>' +
+      '<p class="hint" style="margin-top:22px">Abroad v' + APP_VERSION + '</p>' +
+      '<div class="sheet-actions"><button class="btn" id="sClose">Stäng</button></div>';
+    openSheet(html, function () {
+      $('sClose').onclick = closeSheet;
+      if ($('sPinCreate')) $('sPinCreate').onclick = function () { pinSheet('create'); };
+      if ($('sLock')) $('sLock').onclick = function () { lock(); closeSheet(); render(); };
+      if ($('sUnlock')) $('sUnlock').onclick = function () { pinSheet('unlock'); };
+      if ($('sPinChange')) $('sPinChange').onclick = function () { pinSheet('change'); };
+      if ($('sPinForgot')) $('sPinForgot').onclick = function () {
+        if (!confirm('Då raderas innehållet i alla privata uppgifter (rubrikerna finns kvar), och du kan välja en ny PIN-kod. Fortsätta?')) return;
+        forgetPin(); closeSheet(); render();
+      };
+      $('sExport').onclick = exportBackup;
+      $('sImport').onclick = function () { $('importFile').click(); };
+      $('importFile').onchange = function (e) { var f = e.target.files[0]; if (f) importBackup(f); };
+    });
+  }
+
+  function exportBackup() {
+    var d = new Date();
+    var stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    var name = 'abroad-' + stamp + '.json';
+    var text = JSON.stringify({ app: 'abroad', exported: d.toISOString(), version: APP_VERSION, data: state }, null, 2);
+    var file;
+    try { file = new File([text], name, { type: 'application/json' }); } catch (e) { file = null; }
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: name }).catch(function () {});
+      return;
+    }
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  function importBackup(file) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var obj = JSON.parse(reader.result);
+        var data = obj && obj.app === 'abroad' ? obj.data : null;
+        if (!data || !Array.isArray(data.general) || !Array.isArray(data.countries)) throw new Error('bad');
+        if (!confirm('Ersätta allt i Abroad med säkerhetskopian från ' + (obj.exported || '').slice(0, 10) + '?')) return;
+        state = data; lock(); save(); closeSheet();
+        location.hash = ''; render();
+        alert('Säkerhetskopian är inläst.' + (state.pin ? ' Privata uppgifter låses upp med den PIN-kod som gällde när kopian gjordes.' : ''));
+      } catch (e) {
+        alert('Filen kunde inte läsas som en säkerhetskopia från Abroad.');
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  /* ---------- Helper mode ---------- */
+
+  function helperLabel(it, lang) {
+    var t = it.key && LABELS[it.key];
+    var en = t ? t.en : (it.en || it.label);
+    var loc = t && lang !== 'en' ? t[lang] : '';
+    return esc(en) + (loc ? ' · <span class="loc">' + esc(loc) + '</span>' : '');
+  }
+
+  function openHelper(scope) {
+    var c = scope === 'general' ? null : findCountry(scope);
+    var lang = c ? c.lang : 'en';
+    var en = PHRASES.en, loc = lang !== 'en' ? PHRASES[lang] : null;
+    var groups = [];
+    function collect(title, items) {
+      var shown = items.filter(function (it) { return it.level === 'helper' && it.value; });
+      if (shown.length) groups.push({ title: title, items: shown });
+    }
+    var byId = {}; state.general.forEach(function (s) { byId[s.id] = s; });
+    collect('About me', byId.card ? byId.card.items : []);
+    collect('Insurance', byId.ins ? byId.ins.items : []);
+    state.general.forEach(function (s) { if (s.id !== 'card' && s.id !== 'ins') collect('More', s.items); });
+    if (c) {
+      var titles = { trip: 'Where I am staying', emergency: 'Emergency numbers', embassy: 'Swedish Embassy', tips: 'More' };
+      c.sections.forEach(function (s) { collect(titles[s.id] || 'More', s.items); });
+    }
+
+    var html = '<div class="helper"><div class="helper-inner">' +
+      '<button class="helper-close" id="helperClose">Stäng</button>' +
+      '<div class="helper-head"><p class="h-big">' + esc(en.help) + '</p>' +
+      (loc ? '<p class="h-local">' + esc(loc.help) + '</p>' : '') +
+      '<p class="h-small">' + esc(en.from) + (loc ? ' ' + esc(loc.from) : '') + '</p></div>';
+    if (!groups.length) {
+      html += '<p class="h-empty">Inget är markerat som 🆘 Hjälpare ännu. Fyll i nödkortet och välj "🆘 Hjälpare" på det som ska synas här.</p>';
+    }
+    groups.forEach(function (g) {
+      html += '<p class="h-group">' + esc(g.title) + '</p>';
+      g.items.forEach(function (it) {
+        html += '<div class="h-item"><p class="h-label">' + helperLabel(it, lang) + '</p>';
+        if (it.kind === 'phone') {
+          html += '<p class="h-value"><a href="' + esc(telHref(it.value)) + '">' + esc(it.value) + '</a></p>' +
+            '<a class="h-call" href="' + esc(telHref(it.value)) + '">📞 ' + esc(en.call) + (loc ? ' · ' + esc(loc.call) : '') + '</a>';
+        } else {
+          html += '<p class="h-value">' + esc(it.value) + '</p>';
+        }
+        html += '</div>';
+      });
+    });
+    html += '</div></div>';
+    $('helperRoot').innerHTML = html;
+    document.body.classList.add('sheet-open');
+    $('helperClose').onclick = closeHelper;
+  }
+  function closeHelper() { $('helperRoot').innerHTML = ''; document.body.classList.remove('sheet-open'); }
+
+  /* ---------- Events ---------- */
+
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-act]');
+    if (!el) return;
+    var act = el.getAttribute('data-act');
+    if (act === 'call') { e.stopPropagation(); return; }
+    var scope = el.getAttribute('data-scope'), sec = el.getAttribute('data-sec'), id = el.getAttribute('data-id');
+    if (act === 'settings') settingsSheet();
+    else if (act === 'home') { location.hash = ''; }
+    else if (act === 'helper') openHelper(scope);
+    else if (act === 'add-country') addCountrySheet();
+    else if (act === 'view-item') viewItemSheet(scope, sec, id);
+    else if (act === 'add-item') editItemSheet(scope, sec, null);
+    else if (act === 'unlock') { e.preventDefault(); pinSheet('unlock'); }
+    else if (act === 'remove-country') {
+      var c = findCountry(scope);
+      if (c && confirm('Ta bort ' + c.name + ' och alla uppgifter som står där?')) {
+        state.countries = state.countries.filter(function (x) { return x.code !== scope; });
+        if (state.lastCountry === scope) state.lastCountry = state.countries[0] ? state.countries[0].code : null;
+        save(); location.hash = '';
+      }
+    }
+  });
+  window.addEventListener('hashchange', function () { closeSheet(); render(); window.scrollTo(0, 0); });
+
+  load();
+  render();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
+})();
+</script>
+</body>
+</html>
