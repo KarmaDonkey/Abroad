@@ -1,4 +1,4 @@
-var CACHE_NAME = 'abroad-v1.0';
+var CACHE_NAME = 'abroad-v1.1';
 var APP_SHELL = [
   './',
   './index.html',
@@ -6,7 +6,9 @@ var APP_SHELL = [
   './icons/icon-32.png',
   './icons/icon-180.png',
   './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icons/icon-512.png',
+  './ai.js',
+  './vendor/anthropic-sdk-1.17.0.mjs'
 ];
 
 self.addEventListener('install', function (e) {
