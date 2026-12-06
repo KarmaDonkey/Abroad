@@ -14,7 +14,8 @@ och min dotter.
 
 - Repo: `KarmaDonkey/Abroad` (publikt).
 - Live: https://karmadonkey.github.io/Abroad/ via GitHub Pages.
-- Versionen står längst ner på sidan (v1.1 när den här filen skrevs).
+- Versionen står längst ner på sidan (v2.0 när den här filen skrevs). Den är en
+  länk till sidan Om Abroad med ändringsloggen.
 
 ## Filer
 
@@ -27,6 +28,9 @@ och min dotter.
   skriver in sin egen nyckel i appen.
 - `vendor/anthropic-sdk-1.17.0.mjs`: SDK:n buntad till en fil (esbuild), så att
   appen inte hämtar kod från en CDN. Licens i `vendor/anthropic-sdk-LICENSE.txt`.
+- `onedrive.js`: fristående OneDrive-modul (Microsoft-inloggning med PKCE,
+  Graph, mappar, delning, `familjeappar.json`). Gjord för att kunna kopieras
+  till andra familjeappar.
 - `icons/`: tillfällig ikon, en vit jordglob på turkos. Byt inte ikonen utan
   att jag uttryckligen ber om det.
 
@@ -38,13 +42,12 @@ och min dotter.
   Litauen, USA, Sydkorea, Singapore) eller som eget land. Varje land har
   larmnummer (förifyllda), svenska ambassaden, den här resan (hotell, adress,
   telefon, datum) och tips.
-- **Tre nivåer per uppgift:** 🔒 Privat (krypterad med PIN-kod, AES-GCM,
-  nyckeln bara i minnet, låses när appen lämnas), 👨‍👧 Delad, 🆘 Hjälpare
-  (delad + visas i hjälparläget).
+- **Tre nivåer per uppgift:** 🔒 Privat, 👨‍👧 Delad, 🆘 Hjälpare
+  (visas i hjälparläget). Se v2.0 nedan för var de sparas.
 - **Hjälparläget:** stor text, engelska + landets språk, ring-knappar.
 - **Säkerhetskopia:** export/import av en JSON-fil i inställningarna (utan Claude-nyckeln).
-- All data sparas i `localStorage` (nyckel `abroad.data.v1`, fältet `schema` = 2
-  sedan v1.1; v1.0-data migreras automatiskt).
+- All data sparas i `localStorage` (nyckel `abroad.data.v1`, fältet `schema` = 3
+  sedan v2.0; äldre data migreras automatiskt) och, när man är inloggad, i OneDrive.
 
 ### Nytt i v1.1
 - Namn och födelsedatum är obligatoriska. Datumväljare för födelsedatum och för
@@ -64,6 +67,39 @@ och min dotter.
   under och en varning (på båda språken) om att det är AI-översatt och inte
   verifierat av vårdpersonal.
 
+### Nytt i v2.0
+- **OneDrive.** Samma app-registrering som Ledger. Dess Client ID
+  (`1b6e7eb9-…`) är inskrivet i koden (`CLIENT_IDS`); det är en publik
+  identifierare, ingen hemlighet. Ledgers setup-länk (`#setup=<id>`) fungerar
+  också. Behörighet `Files.ReadWrite.All offline_access User.Read` (`.All`
+  behövs för att skriva i en mapp någon annan delar). Inloggningen förnyas tyst
+  (`prompt=none`) högst var tionde minut, som i Ledger.
+- **Två mappar:**
+  - `Abroad` (familjemappen) på OneDrive hos den som satte upp Abroad (jag),
+    delad med familjen (skrivrätt): `abroad.json` med länder, deras uppgifter,
+    Nummer hem, tips och delade dokument (`Dokument/<land>/`).
+  - `Abroad Personal` på varje persons eget OneDrive: `abroad-personal.json`
+    med nödkort, försäkring, hälsa, allt 🔒 Privat och privata dokument. Kan
+    delas (bara läsa) med någon i familjen; då syns personen under "Familjen"
+    hos mottagaren, med eget hjälparläge.
+  - Den som blir inbjuden behöver bara logga in: appen hittar familjemappen
+    under "Delade med mig" och skapar den personliga mappen själv.
+- **Synk:** varje post har `u` (senast ändrad). Nyast vinner, raderingar
+  sparas som stämplar i `deleted` (180 dagar), ETag/if-match skyddar mot att
+  två enheter skriver samtidigt. Standardposter som ingen rört (`u` 0) slås
+  ihop med likadana från andra enheter.
+- **`familjeappar.json`** i app-registreringens egen mapp (`Appar/…` i
+  OneDrive) är gemensam för alla familjeappar med samma registrering:
+  `claude.apiKey` och `family` (inbjudna e-postadresser). Gjord en gång i en
+  app finns den i nästa efter inloggning. Familjemappens ägare kan också välja
+  att dela Claude-nyckeln med familjen (sparas då i `abroad.json`).
+- **PIN-koden är borttagen.** v1-data som var krypterad låses upp en sista gång.
+- **Resedokument** per land (och Dokument under Gäller alla resor), bild eller
+  PDF, privat eller delat. **Claude läser bokningar** och föreslår hotell,
+  adress, telefon, datum, flyg och anteckningar; man bockar i vad som sparas.
+- **Om Abroad** (`#about`) med ändringsloggen (`VERSIONS` i `index.html`) och en
+  banner "Abroad har uppdaterats" en gång per ny version.
+
 ## Planerat
 
 - **v2.1: ärendemodulen** ("sekreterare" vid sjukhus/försäkringsärenden), byggs
@@ -76,11 +112,7 @@ och min dotter.
   Kalender". Senare: Claude som skriver mejl och plockar ut att-göra-punkter.
 - **Senare: AI-assistent i Familjeappar** som förstår alla apparna (data via
   OneDrive och Supabase, eftersom hemskärmsappar på iPhone inte delar lagring).
-
-- **v2: delning mellan mig och min dotter** via en delad OneDrive-mapp, på
-  samma sätt som Ledger (Microsoft-inloggning med PKCE, Client ID skrivs in i
-  appen, aldrig i koden). Bara Delad och Hjälpare synkas, aldrig Privat.
-  Supabase (som Shoppinglistan) passar inte för känsliga uppgifter.
+- **Senare: pass- och kortkopior** i den personliga mappen.
 
 ## Viktiga regler
 
@@ -90,12 +122,13 @@ och min dotter.
   mig och se till att jag har exporterat en säkerhetskopia innan du föreslår
   något sådant.
 - Höj versionsnumret längst ner på sidan (`APP_VERSION` i `index.html`) och
-  `CACHE_NAME` i `sw.js` vid varje ändring.
+  `CACHE_NAME` i `sw.js` vid varje ändring, och skriv vad som är nytt överst i
+  `VERSIONS` (visas på sidan Om Abroad).
 - Länken "← Familjeappar" leder tillbaka till startsidan.
 
 ## Relaterade projekt
 
 - Familjeappar `KarmaDonkey/Familjeappar`: startsidan. Abroad behöver ett
   tredje kort där.
-- Ledger `KarmaDonkey/Ledger`: OneDrive-synk, mönster för v2.
+- Ledger `KarmaDonkey/Ledger`: OneDrive-synk; Abroad använder samma app-registrering.
 - Shoppinglistan `KarmaDonkey/Shoppinglist`: Supabase-synk.

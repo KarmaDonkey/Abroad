@@ -1,4 +1,4 @@
-var CACHE_NAME = 'abroad-v1.1';
+var CACHE_NAME = 'abroad-v2.0';
 var APP_SHELL = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ var APP_SHELL = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './ai.js',
+  './onedrive.js',
   './vendor/anthropic-sdk-1.17.0.mjs'
 ];
 
