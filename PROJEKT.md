@@ -121,7 +121,7 @@ och min dotter.
 
 ## Planerat
 
-- **v2.1: ärendemodulen** ("sekreterare" vid sjukhus/försäkringsärenden), byggs
+- **Ärendemodulen (nästa större version)** ("sekreterare" vid sjukhus/försäkringsärenden), byggs
   efter v2 eftersom den kräver delning. Ärende per händelse, privat eller delat
   med familjen; logg med vem som gjort vad; att-göra åt båda håll (vi ska skicka
   / vi väntar på) med deadline och uppföljning; tider i både svensk och lokal
