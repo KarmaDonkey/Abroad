@@ -318,7 +318,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2.0';
+  var APP_VERSION = '2.1';
   var STORE_KEY = 'abroad.data.v1';
   var KEY_STORE = 'abroad.claudeKey';        // the Claude key, on this device only
   var FAMILY_KEY_STORE = 'abroad.familyClaudeKey'; // a key the family folder's owner chose to share
@@ -327,6 +327,13 @@
 
   /* The change log, newest first. Add an entry for every new version. */
   var VERSIONS = [
+    { v: '2.1', date: '2026-12-29', news: [
+      'Inbjudningslänk och QR-kod till familjemappen. Microsoft har slutat visa mappar som andra delat, så den som bjuds in klistrar in länken eller skannar koden i Abroad, på samma sätt som i Ledger. Länken är ingen inloggning: mappen öppnas bara för konton som har bjudits in.',
+      'Samma sak för personliga uppgifter: den du delar dem med får en länk.',
+      'Abroad glömmer inte längre en delad familjemapp när OneDrive tillfälligt svarar med fel.',
+      'Skydd mot två familjemappar: en enhet som redan använt en delad mapp erbjuds inte att skapa en ny, och den som skapar en får trycka två gånger.',
+      'Nya mappar hamnar i "FamilyApps" i OneDrive, som i Ledger. Äldre mappar kan flyttas dit från inställningarna, utan att synk eller delning påverkas.'
+    ] },
     { v: '2.0', date: '2026-12-06', news: [
       'OneDrive: logga in med ditt Microsoft-konto så sparas Abroad i molnet och synkas mellan dina enheter. Samma inloggning och app-registrering som Ledger.',
       'Familjemappen "Abroad" delas med familjen: länder, hotell, larmnummer, tips och delade resedokument. Den som sätter upp Abroad bjuder in de andra, sedan behöver de bara logga in.',
@@ -1549,6 +1556,8 @@
       html += '<p class="hint">Inloggad som ' + esc(c.account || c.displayName || '') + '. ' + esc(syncText()) + '</p>' +
         '<button class="list-btn" id="sSync">↻ Synka nu</button>' +
         '<button class="list-btn" id="sFamily">👨‍👧 Familjen och delning</button>' +
+        (foldersToMove().length ? '<p class="hint">Familjeapparna samlar sina mappar i "FamilyApps" i ditt OneDrive, som Ledger. Abroads mappar ligger fortfarande direkt i OneDrive.</p>' +
+          '<button class="list-btn" id="sMove">Flytta Abroads mappar till FamilyApps</button>' : '') +
         '<button class="list-btn" id="sLogout">Logga ut från OneDrive</button>';
     }
     var own = ownClaudeKey(), famKey = !own && getClaudeKey();
@@ -1577,6 +1586,16 @@
       if ($('sLogin')) $('sLogin').onclick = login;
       if ($('sSync')) $('sSync').onclick = function () { closeSheet(); syncNow(); };
       if ($('sFamily')) $('sFamily').onclick = familySheet;
+      if ($('sMove')) $('sMove').onclick = function () {
+        $('sMove').disabled = true; $('sMove').textContent = 'Flyttar…';
+        // A move keeps each folder's id, so sync, sharing and invitation links carry on.
+        var refs = foldersToMove();
+        Promise.all(refs.map(function (r) { return od.moveIntoApps(r).then(function (ok) { if (ok) r.inApps = true; return ok; }); })).then(function (res) {
+          od.saveCfg();
+          alert(res.every(Boolean) ? 'Klart. Mapparna ligger nu i FamilyApps.' : 'Någon mapp gick inte att flytta. Försök igen senare.');
+          settingsSheet();
+        }, function () { alert('Flytten misslyckades. Försök igen senare.'); settingsSheet(); });
+      };
       if ($('sLogout')) $('sLogout').onclick = function () {
         if (!confirm('Logga ut från OneDrive på den här enheten? Dina uppgifter finns kvar här och i OneDrive.')) return;
         od.disconnect(); cloud.status = 'off'; cloud.lastSync = 0; cloud.message = '';
@@ -1685,6 +1704,11 @@
   function redirectUri() { return location.origin + location.pathname.replace(/index\.html$/, ''); }
   function ledgerClientId() { try { var o = JSON.parse(localStorage.getItem('ledger.onedrive.v1')); return (o && o.clientId) || null; } catch (e) { return null; } }
   function connected() { return !!(od && od.isConnected()); }
+  function foldersToMove() {
+    if (!connected()) return [];
+    var c = od.cfg;
+    return [c.familyRef && c.familyRef.mode === 'own' ? c.familyRef : null, c.personalRef].filter(function (r) { return r && r.inApps !== true; });
+  }
   function isFamilyOwner() { return !!(od && od.cfg.familyRef && od.cfg.familyRef.mode === 'own'); }
   function shareKeyOn() { try { return localStorage.getItem(SHARE_KEY_STORE) === '1'; } catch (e) { return false; } }
   function hintOff() { try { return localStorage.getItem(CLOUD_HINT_STORE) === '1'; } catch (e) { return false; } }
@@ -1718,15 +1742,58 @@
     }).catch(function () { render(); });
   }
 
-  // Ledger's setup links (#setup=<Client ID>) work here too.
+  /* Invitation links, as in Ledger:
+       #setup=<Client ID>&folder=<driveId>|<itemId>   the family folder
+       #setup=<Client ID>&person=<driveId>|<itemId>   someone's personal folder
+     The ids are not a login: a folder only opens for accounts it is shared with.
+     Ledger's own setup links (Client ID only) work too. */
+  function pointerFrom(text, key) {
+    var m = String(text || '').match(new RegExp('[#&?]' + key + '=([^&\\s]+)'));
+    if (!m) return null;
+    var raw; try { raw = decodeURIComponent(m[1]); } catch (e) { return null; }
+    var parts = raw.split('|'), ok = /^[A-Za-z0-9!_.\-]{1,120}$/;
+    return parts.length === 2 && ok.test(parts[0]) && ok.test(parts[1]) ? { driveId: parts[0], id: parts[1] } : null;
+  }
+  function inviteLink(kind, ref) {
+    return redirectUri() + '#setup=' + encodeURIComponent(od.cfg.clientId) + '&' + kind + '=' + encodeURIComponent(ref.driveId + '|' + ref.id);
+  }
+
+  // Reads an invitation link (or Ledger's setup link). Returns what it found, in Swedish, or ''.
+  function applyLinkText(text) {
+    if (!od) return '';
+    var said = [];
+    var id = odModule.clientIdFromText(text);
+    if (id && !od.isConnected() && id !== od.cfg.clientId) { od.setClientId(id); said.push('Client ID'); }
+    var c = od.cfg;
+    var fam = pointerFrom(text, 'folder');
+    if (fam) {
+      if (c.familyRef && c.familyRef.id === fam.id) said.push('familjemappen (redan ansluten)');
+      else if (!c.familyRef) { c.pendingFamily = fam; said.push('familjemappen'); }
+      else said.push('en annan familjemapp än den du redan använder, så den används inte');
+    }
+    var per = pointerFrom(text, 'person');
+    if (per) {
+      c.peopleRefs = Array.isArray(c.peopleRefs) ? c.peopleRefs : [];
+      if (!(c.personalRef && c.personalRef.id === per.id) && !c.peopleRefs.some(function (r) { return r.id === per.id; })) c.peopleRefs.push(per);
+      said.push('någons personliga uppgifter');
+    }
+    od.saveCfg();
+    if ((fam || per) && connected()) { cloud.message = ''; syncNow(); }
+    return said.length ? 'Länken innehöll: ' + said.join(', ') + '.' : '';
+  }
+
   function applySetupHash() {
-    var setup = (location.hash.match(/[#&]setup=([^&]*)/) || [])[1];
-    if (!setup || !od) return false;
-    var id = odModule.clientIdFromText(decodeURIComponent(setup));
-    if (id && !od.isConnected()) od.setClientId(id);
+    if (!od || !/[#&]setup=/.test(location.hash)) return false;
+    var said = applyLinkText(location.hash);
     history.replaceState(null, '', location.pathname + location.search);
+    if (said && !connected()) cloud.message = said + ' Logga in för att fortsätta.';
     return true;
   }
+
+  // Creating a family folder is for the owner's very first time. On a device
+  // that has used someone else's, or has a link waiting, it would split the
+  // family in two, so it is not offered there.
+  function mayCreateFamily() { return !!od && !od.cfg.hadShared && !od.cfg.pendingFamily; }
 
   function login() {
     if (!od) return;
@@ -1771,13 +1838,26 @@
     cloud.syncing = true; cloud.status = 'syncing'; updateSyncLine();
     return ensureFolders().then(function () { return syncOnce(0); }).then(readOthers).then(function () {
       cloud.status = od.cfg.familyRef ? 'ok' : 'nofamily'; cloud.message = ''; cloud.lastSync = Date.now();
+      if (od.cfg.familyRef && od.cfg.familyRef.mode === 'shared' && !od.cfg.hadShared) { od.cfg.hadShared = true; od.saveCfg(); }
     }, function (e) {
       if (e && (e.status === 401 || e.message === 'not_signed_in')) { cloud.status = 'expired'; cloud.message = ''; }
       else if (e && e.code === 'conflict') { cloud.status = 'error'; cloud.message = 'Någon annan sparade samtidigt. Abroad försöker igen senare.'; }
       else {
-        if (e && (e.status === 403 || e.status === 404)) { od.cfg.familyRef = null; od.cfg.personalRef = null; od.saveCfg(); }
+        var c = od.cfg;
         cloud.status = 'error';
-        cloud.message = 'Kunde inte synka med OneDrive' + (e && e.status ? ' (' + e.status + ')' : '') + '. Ändringarna finns kvar här och synkas senare.';
+        if (e && e.code === 'family_no_access') {
+          cloud.message = 'Familjemappen i länken går inte att öppna med det här kontot än. Öppna inbjudan i mejlet från OneDrive och acceptera den, kontrollera att du är inloggad med kontot som bjöds in, och tryck sedan Synka nu.';
+        } else if (e && (e.status === 403 || e.status === 404)) {
+          // My own folders are found again by name. A shared one is never
+          // forgotten: without its id it could not be found again.
+          if (c.familyRef && c.familyRef.mode === 'own') c.familyRef = null;
+          c.personalRef = null; od.saveCfg();
+          cloud.message = c.familyRef && c.familyRef.mode === 'shared'
+            ? 'Familjemappen går inte att öppna just nu (' + e.status + '). Om den som delar den har slutat dela, be om en ny inbjudningslänk. Ändringarna finns kvar här.'
+            : 'Kunde inte synka med OneDrive (' + e.status + '). Abroad letar upp mapparna igen vid nästa synk.';
+        } else {
+          cloud.message = 'Kunde inte synka med OneDrive' + (e && e.status ? ' (' + e.status + ')' : '') + '. Ändringarna finns kvar här och synkas senare.';
+        }
       }
     }).then(function () {
       cloud.syncing = false;
@@ -1788,17 +1868,22 @@
 
   function ensureFolders() {
     var c = od.cfg, p = Promise.resolve();
-    if (!c.familyRef) {
-      // Someone in the family has shared theirs, or I set it up myself earlier.
+    if (!c.familyRef && c.pendingFamily) {
+      // From an invitation link: opened by id.
+      p = p.then(function () { return od.openFolder(c.pendingFamily); }).then(function (ref) {
+        c.familyRef = ref; c.pendingFamily = null; od.saveCfg();
+      }, function (e) { throw e && e.code === 'no_access' ? cloudErr('family_no_access') : e; });
+    } else if (!c.familyRef) {
+      // The owner's own family folder, found by name.
       p = p.then(function () { return od.findFolder(FAMILY_FOLDER, {}); }).then(function (ref) { if (ref) { c.familyRef = ref; od.saveCfg(); } });
     }
     if (!c.personalRef) {
-      p = p.then(function () { return od.findFolder(PERSONAL_FOLDER, { ownOnly: true, create: true }); }).then(function (ref) { c.personalRef = ref; od.saveCfg(); });
+      p = p.then(function () { return od.findFolder(PERSONAL_FOLDER, { create: true }); }).then(function (ref) { c.personalRef = ref; od.saveCfg(); });
     }
     return p;
   }
   function createFamilyFolder() {
-    return od.findFolder(FAMILY_FOLDER, { ownOnly: true, create: true }).then(function (ref) {
+    return od.findFolder(FAMILY_FOLDER, { create: true }).then(function (ref) {
       od.cfg.familyRef = ref; od.saveCfg();
       return syncNow();
     });
@@ -1960,12 +2045,13 @@
   // can be shown without internet.
   function readOthers() {
     var before = state.people || {};
-    return od.sharedWithMe().then(function (list) {
-      var theirs = list.filter(function (x) { return x.name === PERSONAL_FOLDER; });
-      return Promise.all(theirs.map(function (x) {
-        return od.readJson(x, PERSONAL_FILE).then(function (r) { return { x: x, d: validDoc(r.data) }; }, function () { return { x: x, failed: true }; });
-      }));
-    }).then(function (arr) {
+    var refs = Array.isArray(od.cfg.peopleRefs) ? od.cfg.peopleRefs : [];
+    return Promise.all(refs.map(function (r) {
+      var x = { driveId: r.driveId, id: r.id, owner: r.owner || '' };
+      var step = r.owner ? Promise.resolve() : od.openFolder(r).then(function (f) { r.owner = f.owner; x.owner = f.owner; od.saveCfg(); });
+      return step.then(function () { return od.readJson(x, PERSONAL_FILE); })
+        .then(function (res) { return { x: x, d: validDoc(res.data) }; }, function () { return { x: x, failed: true }; });
+    })).then(function (arr) {
       var people = {};
       arr.forEach(function (p) {
         var id = p.x.driveId;
@@ -2007,7 +2093,7 @@
     } else if (cloud.status === 'expired') {
       html += '<div class="banner warn">☁︎ OneDrive vill att du loggar in igen. <button class="link" data-act="od-login">Logga in</button></div>';
     } else if (cloud.status === 'nofamily') {
-      html += '<div class="banner">👨‍👧 Ingen familjemapp ännu. <button class="link" data-act="family-setup">Sätt upp eller gå med</button></div>';
+      html += '<div class="banner">👨‍👧 Ingen familjemapp ännu. <button class="link" data-act="family-setup">Gå med eller sätt upp</button></div>';
     }
     if (cloud.message) html += '<div class="banner warn">' + esc(cloud.message) + '</div>';
     return html;
@@ -2015,45 +2101,133 @@
 
   /* ---------- Family and sharing ---------- */
 
+  // Paste or scan an invitation link: the way in for everyone but the owner.
+  function joinHtml() {
+    return '<label for="jLink">Inbjudningslänk</label><input type="text" id="jLink" placeholder="Klistra in länken" autocomplete="off" autocapitalize="off">' +
+      '<p class="error" id="jErr" hidden></p><p class="ok" id="jOk" hidden></p>' +
+      '<div class="sheet-actions"><button class="btn" id="jScan">📷 Skanna QR-kod</button><button class="btn primary" id="jUse">Använd länken</button></div>';
+  }
+  function wireJoin(after, reopen) {
+    function use(text) {
+      var said = applyLinkText(text);
+      if (!pointerFrom(text, 'folder') && !pointerFrom(text, 'person')) return showErr('jErr', 'Det här är ingen inbjudningslänk från Abroad. Be om en ny länk eller QR-kod.');
+      $('jErr').hidden = true; $('jOk').textContent = said + (connected() ? ' Synkar…' : ' Logga in för att fortsätta.'); $('jOk').hidden = false;
+      if (after) setTimeout(after, 1200);
+    }
+    $('jUse').onclick = function () { use($('jLink').value.trim()); };
+    $('jScan').onclick = function () { scanSheet(function (text) { reopen(); setTimeout(function () { $('jLink').value = text; use(text); }, 0); }); };
+  }
+
   function familySetupSheet() {
     var html = '<h3>Familjemappen</h3><p class="hint">Familjemappen "Abroad" delas av familjen: länder, hotell, larmnummer, tips och delade dokument. ' +
       'En person sätter upp den och bjuder in de andra.</p>' +
-      '<h2>Har du fått en inbjudan?</h2><p class="hint">Öppna länken i mejlet från OneDrive och logga in med samma Microsoft-konto som här. ' +
-      'Kom sedan tillbaka hit. Det kan ta en liten stund innan mappen syns.</p>' +
-      '<button class="list-btn" id="fsAgain">↻ Sök efter familjemappen igen</button>' +
-      '<h2>Ska du sätta upp Abroad för familjen?</h2><p class="hint">Då skapas mappen i ditt OneDrive och du kan bjuda in de andra.</p>' +
-      '<button class="list-btn" id="fsCreate">Skapa familjemappen i mitt OneDrive</button>' +
-      '<p class="error" id="fsErr" hidden></p><div class="sheet-actions"><button class="btn" id="fsClose">Stäng</button></div>';
+      '<h2>Har du blivit inbjuden?</h2><p class="hint">1. Öppna mejlet från OneDrive och acceptera inbjudan, med samma Microsoft-konto som här.<br>' +
+      '2. Be den som bjöd in dig om inbjudningslänken eller QR-koden (de hittar den under ⚙︎ → Familjen och delning). Klistra in länken eller skanna koden här.</p>' + joinHtml();
+    if (mayCreateFamily()) {
+      html += '<h2>Ska du sätta upp Abroad för familjen?</h2><p class="hint">Bara den som sätter upp Abroad, första gången. Har någon redan bjudit in dig ska du inte skapa en egen: då hamnar ni i två olika mappar.</p>' +
+        '<button class="list-btn" id="fsCreate">Jag sätter upp Abroad: skapa familjemappen</button>';
+    } else {
+      html += '<p class="hint" style="margin-top:14px">Den här enheten har redan använt en delad familjemapp, eller har en länk som väntar, så en ny familjemapp erbjuds inte. Det skulle dela familjen i två mappar.</p>';
+    }
+    html += '<p class="error" id="fsErr" hidden></p><div class="sheet-actions"><button class="btn" id="fsClose">Stäng</button></div>';
     openSheet(html, function () {
       $('fsClose').onclick = closeSheet;
-      $('fsAgain').onclick = function () { closeSheet(); syncNow(); };
-      $('fsCreate').onclick = function () {
-        $('fsCreate').disabled = true;
-        createFamilyFolder().then(familySheet, function () { showErr('fsErr', 'Kunde inte skapa mappen. Försök igen.'); $('fsCreate').disabled = false; });
-      };
+      wireJoin(function () { closeSheet(); render(); }, familySetupSheet);
+      if ($('fsCreate')) {
+        var armed = false;
+        $('fsCreate').onclick = function () {
+          if (!armed) { armed = true; $('fsCreate').textContent = 'Tryck igen för att skapa en ny, tom familjemapp'; return; }
+          if (!mayCreateFamily()) return;
+          $('fsCreate').disabled = true;
+          createFamilyFolder().then(familySheet, function () { showErr('fsErr', 'Kunde inte skapa mappen. Försök igen.'); $('fsCreate').disabled = false; });
+        };
+      }
     });
   }
+
+  // The link, its QR code and buttons to copy and send it.
+  function linkBlock(k, link, intro) {
+    return '<div class="ver" style="margin-top:12px"><p class="hint" style="margin-top:0">' + intro + '</p>' +
+      '<div id="' + k + 'Qr" style="max-width:220px;margin:8px auto"></div>' +
+      '<div class="sheet-actions"><button class="btn" id="' + k + 'Copy">Kopiera länken</button>' +
+      (navigator.share ? '<button class="btn" id="' + k + 'Share">Skicka länken</button>' : '') + '</div>' +
+      '<input type="hidden" id="' + k + 'Link" value="' + esc(link) + '"></div>';
+  }
+  function wireLink(k) {
+    var link = $(k + 'Link').value;
+    loadQR().then(function (m) { var el = $(k + 'Qr'); if (el) el.innerHTML = m.qrSvg(link); }).catch(function () {});
+    $(k + 'Copy').onclick = function () {
+      if (navigator.clipboard) navigator.clipboard.writeText(link).then(function () { $(k + 'Copy').textContent = 'Kopierat ✓'; }, function () {});
+    };
+    if ($(k + 'Share')) $(k + 'Share').onclick = function () { navigator.share({ title: 'Abroad', text: 'Inbjudan till Abroad', url: link }).catch(function () {}); };
+  }
+  var qrModule = null;
+  function loadQR() { return qrModule ? Promise.resolve(qrModule) : import('./qr.js').then(function (m) { qrModule = m; return m; }); }
 
   function familySheet() {
     if (!connected()) { login(); return; }
     var c = od.cfg, fam = c.familyRef;
     var html = '<h3>Familjen och delning</h3><h2 style="margin-top:6px">Familjemappen</h2>';
-    if (!fam) html += '<p class="hint">Ingen familjemapp ännu.</p><button class="list-btn" id="fmSetup">Sätt upp eller gå med</button>';
-    else if (fam.mode === 'shared') html += '<p class="hint">Du är med i familjemappen "Abroad" som ' + esc(fam.owner || 'någon i familjen') + ' delar med dig.</p>';
-    else html += '<p class="hint">Familjemappen "Abroad" ligger i ditt OneDrive. Bjud in familjen. De loggar sedan in i Abroad med sina egna Microsoft-konton och behöver inte göra någon annan setup.</p>' +
-      inviteForm('fam') + '<div id="famPerms"><div class="spinner"></div></div>';
+    if (!fam) html += '<p class="hint">Ingen familjemapp ännu.</p><button class="list-btn" id="fmSetup">Gå med eller sätt upp</button>';
+    else {
+      html += fam.mode === 'shared' ? '<p class="hint">Du är med i familjemappen "Abroad" som ' + esc(fam.owner || 'någon i familjen') + ' delar med dig.</p>'
+        : '<p class="hint">Familjemappen "Abroad" ligger i ditt OneDrive. Så här bjuder du in någon:</p>' +
+          '<ol class="hint" style="padding-left:18px;margin-top:4px"><li>Skriv deras e-postadress och tryck Bjud in. De får ett mejl från OneDrive som de accepterar.</li>' +
+          '<li>Skicka inbjudningslänken nedan, eller låt dem skanna QR-koden i Abroad. Den talar om för deras Abroad vilken mapp som är familjens.</li></ol>' +
+          inviteForm('fam') + '<div id="famPerms"><div class="spinner"></div></div>';
+      html += linkBlock('famL', inviteLink('folder', fam), 'Inbjudningslänk till familjemappen. Den är ingen inloggning: mappen öppnas bara för konton som har bjudits in. Fungerar även för dina egna andra enheter.');
+    }
     html += '<h2>Dina personliga uppgifter</h2><p class="hint">Nödkort, försäkring, hälsa och privata dokument ligger i "Abroad Personal" i ditt eget OneDrive. Bara du ser dem. ' +
-      'Du kan dela mappen så att någon i familjen kan läsa dem och visa ditt nödkort för en hjälpare.</p>' +
+      'Du kan dela mappen (de kan bara läsa) och skicka länken nedan, så kan de visa ditt nödkort för en hjälpare.</p>' +
       inviteForm('per') + '<div id="perPerms"><div class="spinner"></div></div>';
+    if (c.personalRef) html += linkBlock('perL', inviteLink('person', c.personalRef), 'Länk till dina personliga uppgifter. Fungerar bara för dem du har delat mappen med.');
     var ids = Object.keys(state.people || {});
     if (ids.length) html += '<h2>Delar sina uppgifter med dig</h2>' + ids.map(function (id) { return '<p class="hint">👤 ' + esc(personName(state.people[id])) + '</p>'; }).join('');
+    html += '<h2>Har du fått en länk?</h2><p class="hint">Till exempel till någons personliga uppgifter.</p>' + joinHtml();
     html += '<div class="sheet-actions"><button class="btn" id="fmClose">Stäng</button></div>';
     openSheet(html, function () {
       $('fmClose').onclick = closeSheet;
       if ($('fmSetup')) $('fmSetup').onclick = familySetupSheet;
       if (fam && fam.mode === 'own') wireInvite('fam', fam, 'write', 'famPerms');
       if (c.personalRef) wireInvite('per', c.personalRef, 'read', 'perPerms');
+      if ($('famLLink')) wireLink('famL');
+      if ($('perLLink')) wireLink('perL');
+      wireJoin(null, familySheet);
       loadSuggestions();
+    });
+  }
+
+  // Reads a QR code with the camera (jsQR, kept in vendor/, no outside service).
+  function scanSheet(onText) {
+    var stream = null, timer = null;
+    function stop() { if (timer) clearInterval(timer); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    openSheet('<h3>Skanna QR-koden</h3><video id="scanVideo" playsinline muted autoplay style="width:100%;border-radius:12px;background:#000"></video>' +
+      '<p class="hint" id="scanHint">Rikta kameran mot QR-koden på den andra telefonen.</p>' +
+      '<div class="sheet-actions"><button class="btn" id="scanCancel">Avbryt</button></div>', function () {
+      $('scanCancel').onclick = function () { stop(); closeSheet(); };
+      var lib = window.jsQR ? Promise.resolve() : new Promise(function (res, rej) {
+        var s = document.createElement('script'); s.src = 'vendor/jsQR-1.4.0.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s);
+      });
+      lib.then(function () {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('no_camera');
+        return navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      }).then(function (s) {
+        stream = s;
+        var v = $('scanVideo'); if (!v) { stop(); return; }
+        v.srcObject = s;
+        var cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+        timer = setInterval(function () {
+          if (!$('scanVideo')) { stop(); return; }
+          if (!v.videoWidth) return;
+          cv.width = v.videoWidth; cv.height = v.videoHeight;
+          ctx.drawImage(v, 0, 0);
+          var code = window.jsQR(ctx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'attemptBoth' });
+          if (code && code.data) { stop(); onText(code.data); }
+        }, 250);
+      }).catch(function () {
+        stop();
+        var h = $('scanHint'); if (h) h.textContent = 'Kameran gick inte att öppna. Kopiera länken på den andra telefonen och klistra in den i stället.';
+      });
     });
   }
 
@@ -2083,8 +2257,8 @@
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return showErr(k + 'Err', 'Skriv en e-postadress.');
       $(k + 'Invite').disabled = true;
       var msg = k === 'fam'
-        ? 'Välkommen till familjens Abroad. Öppna mappen här, och logga sedan in i Abroad med samma Microsoft-konto: ' + redirectUri()
-        : 'Jag delar mina uppgifter i Abroad med dig, så att du kan visa mitt nödkort om något händer. Logga in i Abroad: ' + redirectUri();
+        ? 'Välkommen till familjens Abroad. Acceptera inbjudan, logga in i Abroad med samma Microsoft-konto och klistra in den här länken under ⚙︎ → Familjen: ' + inviteLink('folder', ref)
+        : 'Jag delar mina uppgifter i Abroad med dig, så att du kan visa mitt nödkort om något händer. Klistra in den här länken i Abroad under ⚙︎ → Familjen: ' + inviteLink('person', ref);
       od.invite(ref, email, msg, role).then(function () {
         $(k + 'Email').value = ''; $(k + 'Invite').disabled = false; $(k + 'Err').hidden = true;
         od.updateFamily(function (f) {

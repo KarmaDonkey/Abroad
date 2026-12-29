@@ -147,30 +147,72 @@ export function createOneDrive(opts) {
   function encPath(p) { return p.split('/').map(encodeURIComponent).join('/'); }
   function itemPath(ref, rel) { return '/drives/' + ref.driveId + '/items/' + ref.id + (rel ? ':/' + encPath(rel) + ':' : ''); }
 
-  // Finds a folder by name: shared with me first, then my own; creates mine only if allowed.
-  async function findFolder(name, o) {
-    o = o || {};
-    if (!o.ownOnly) {
-      const shared = await graph('/me/drive/sharedWithMe', { allow: [403, 404] });
-      if (shared.ok) {
-        const js = await shared.json();
-        const m = (js.value || []).find((x) => x.remoteItem && x.remoteItem.folder && x.remoteItem.name === name);
-        if (m) {
-          const sh = m.remoteItem.shared || {};
-          const who = (sh.owner && sh.owner.user) || (sh.sharedBy && sh.sharedBy.user) || null;
-          return { driveId: m.remoteItem.parentReference.driveId, id: m.remoteItem.id, mode: 'shared', owner: who ? String(who.displayName || who.email || '') : '' };
-        }
-      }
-    }
-    const own = await graph('/me/drive/root:/' + encodeURIComponent(name), { allow: [404] });
-    if (own.ok) { const j = await own.json(); return { driveId: j.parentReference.driveId, id: j.id, mode: 'own' }; }
-    if (!o.create) return null;
-    const res = await graph('/me/drive/root/children', {
+  // The family apps keep their folders in FamilyApps (as Ledger does). Older
+  // setups have them at the top of OneDrive; both are found.
+  const APPS_FOLDER = 'FamilyApps';
+
+  async function ownFolderAt(path) {
+    const res = await graph('/me/drive/root:/' + encPath(path), { allow: [404] });
+    if (!res.ok) return null;
+    const j = await res.json();
+    return j.folder ? { driveId: j.parentReference.driveId, id: j.id, mode: 'own', inApps: path.indexOf(APPS_FOLDER + '/') === 0 } : null;
+  }
+  async function createChild(parent, name) {
+    const res = await graph(parent ? '/drives/' + parent.driveId + '/items/' + parent.id + '/children' : '/me/drive/root/children', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: name, folder: {}, '@microsoft.graph.conflictBehavior': 'fail' })
+      body: JSON.stringify({ name: name, folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }), allow: [409]
     });
+    if (res.status === 409) return null; // made in the meantime by another device
     const j = await res.json();
     return { driveId: j.parentReference.driveId, id: j.id, mode: 'own' };
+  }
+  async function appsFolder() {
+    return (await ownFolderAt(APPS_FOLDER)) || (await createChild(null, APPS_FOLDER)) || (await ownFolderAt(APPS_FOLDER));
+  }
+
+  // One of my own folders, by name: FamilyApps/<name>, then <name> at the top.
+  // Created in FamilyApps only if asked to. Folders others share are never
+  // looked up by name: Microsoft has retired that lookup (sharedWithMe), so
+  // they are opened by id from an invitation link instead (openFolder).
+  async function findFolder(name, o) {
+    o = o || {};
+    const found = (await ownFolderAt(APPS_FOLDER + '/' + name)) || (await ownFolderAt(name));
+    if (found || !o.create) return found;
+    const apps = await appsFolder();
+    const made = await createChild(apps, name);
+    if (made) { made.inApps = true; return made; }
+    return ownFolderAt(APPS_FOLDER + '/' + name);
+  }
+
+  let myDrive = null;
+  async function myDriveId() {
+    if (myDrive) return myDrive;
+    const res = await graph('/me/drive');
+    myDrive = (await res.json()).id;
+    return myDrive;
+  }
+
+  // A folder from an invitation link. The ids are not a login: the folder only
+  // opens for accounts it has been shared with. Throws 'no_access' otherwise.
+  async function openFolder(ptr) {
+    const res = await graph('/drives/' + encodeURIComponent(ptr.driveId) + '/items/' + encodeURIComponent(ptr.id), { allow: [401, 403, 404] });
+    if (!res.ok) { const e = new Error('no_access'); e.code = 'no_access'; e.status = res.status; throw e; }
+    const j = await res.json();
+    if (!j.folder) { const e = new Error('no_access'); e.code = 'no_access'; throw e; }
+    const own = (await myDriveId()) === ptr.driveId;
+    const who = (j.createdBy && j.createdBy.user) || {};
+    return { driveId: ptr.driveId, id: ptr.id, mode: own ? 'own' : 'shared', owner: own ? '' : String(who.displayName || who.email || ''), name: j.name };
+  }
+
+  // Moves one of my folders into FamilyApps. Its id stays the same, so sync,
+  // sharing and invitation links carry on unchanged.
+  async function moveIntoApps(ref) {
+    const apps = await appsFolder();
+    const res = await graph('/drives/' + ref.driveId + '/items/' + ref.id, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ parentReference: { id: apps.id } }), allow: [409]
+    });
+    return res.ok;
   }
 
   // The item's eTag comes with its metadata, so a later if-match compares like with like.
@@ -271,19 +313,10 @@ export function createOneDrive(opts) {
     return step;
   }
 
-  async function sharedWithMe() {
-    const res = await graph('/me/drive/sharedWithMe', { allow: [403, 404] });
-    if (!res.ok) return [];
-    return ((await res.json()).value || []).filter((x) => x.remoteItem && x.remoteItem.folder).map((x) => {
-      const sh = x.remoteItem.shared || {};
-      const who = (sh.owner && sh.owner.user) || (sh.sharedBy && sh.sharedBy.user) || {};
-      return { name: x.remoteItem.name, driveId: x.remoteItem.parentReference.driveId, id: x.remoteItem.id, owner: String(who.displayName || who.email || ''), ownerId: String(who.id || '') };
-    });
-  }
-
   function disconnect() {
     cfg.refreshToken = null; cfg.account = null; cfg.accountId = null; cfg.displayName = ''; cfg.signInExpired = false;
-    cfg.familyRef = null; cfg.personalRef = null;
+    cfg.familyRef = null; cfg.personalRef = null; cfg.peopleRefs = []; cfg.pendingFamily = null; cfg.hadShared = false;
+    myDrive = null;
     rt.accessToken = null; saveCfg();
   }
 
@@ -293,7 +326,7 @@ export function createOneDrive(opts) {
     isConnected: () => !!cfg.refreshToken,
     startLogin, handleRedirect, token, maybeSilentSignIn, graph, loadMe,
     findFolder, readJson, writeJson, listChildren, uploadFile, downloadBlob, deleteItem,
-    invite, permissions, removePermission, readFamily, updateFamily, disconnect, itemPath, sharedWithMe
+    invite, permissions, removePermission, readFamily, updateFamily, disconnect, itemPath, openFolder, moveIntoApps, myDriveId
   };
 }
 

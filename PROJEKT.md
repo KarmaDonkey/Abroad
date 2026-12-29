@@ -14,7 +14,7 @@ och min dotter.
 
 - Repo: `KarmaDonkey/Abroad` (publikt).
 - Live: https://karmadonkey.github.io/Abroad/ via GitHub Pages.
-- Versionen står längst ner på sidan (v2.0 när den här filen skrevs). Den är en
+- Versionen står längst ner på sidan (v2.1 när den här filen skrevs). Den är en
   länk till sidan Om Abroad med ändringsloggen.
 
 ## Filer
@@ -75,15 +75,15 @@ och min dotter.
   behövs för att skriva i en mapp någon annan delar). Inloggningen förnyas tyst
   (`prompt=none`) högst var tionde minut, som i Ledger.
 - **Två mappar:**
-  - `Abroad` (familjemappen) på OneDrive hos den som satte upp Abroad (jag),
+  - `Abroad` (familjemappen, i `FamilyApps/` sedan v2.1) på OneDrive hos den som satte upp Abroad (jag),
     delad med familjen (skrivrätt): `abroad.json` med länder, deras uppgifter,
     Nummer hem, tips och delade dokument (`Dokument/<land>/`).
   - `Abroad Personal` på varje persons eget OneDrive: `abroad-personal.json`
     med nödkort, försäkring, hälsa, allt 🔒 Privat och privata dokument. Kan
     delas (bara läsa) med någon i familjen; då syns personen under "Familjen"
     hos mottagaren, med eget hjälparläge.
-  - Den som blir inbjuden behöver bara logga in: appen hittar familjemappen
-    under "Delade med mig" och skapar den personliga mappen själv.
+  - Den som blir inbjuden loggar in och klistrar in inbjudningslänken (v2.1);
+    den personliga mappen skapas av appen själv.
 - **Synk:** varje post har `u` (senast ändrad). Nyast vinner, raderingar
   sparas som stämplar i `deleted` (180 dagar), ETag/if-match skyddar mot att
   två enheter skriver samtidigt. Standardposter som ingen rört (`u` 0) slås
@@ -99,6 +99,25 @@ och min dotter.
   adress, telefon, datum, flyg och anteckningar; man bockar i vad som sparas.
 - **Om Abroad** (`#about`) med ändringsloggen (`VERSIONS` i `index.html`) och en
   banner "Abroad har uppdaterats" en gång per ny version.
+
+### Nytt i v2.1
+- Microsoft har avvecklat `GET /me/drive/sharedWithMe` (slutade ge data i
+  november 2026). Abroad använder det inte längre. Delade mappar öppnas med id
+  från en **inbjudningslänk eller QR-kod**, samma format som Ledger v3.26:
+  `#setup=<Client ID>&folder=<driveId>|<itemId>` för familjemappen och
+  `&person=<driveId>|<itemId>` för någons personliga mapp. Länken är ingen
+  inloggning; mappen öppnas bara för inbjudna konton. Visas under ⚙︎ →
+  Familjen och delning och följer med i OneDrives inbjudningsmejl. Den som
+  bjuds in klistrar in länken eller skannar koden i Abroad (en länk som öppnas
+  i Safari når inte hemskärmsappen). QR-ritaren (`qr.js`) kommer från Ledger,
+  QR-läsaren är jsQR 1.4.0 i `vendor/` (Apache-2.0).
+- En delad familjemapp glöms aldrig vid fel (403/404); egna mappar letas upp
+  igen med namn. En enhet som använt en delad mapp (`hadShared`) eller har en
+  väntande länk erbjuds inte att skapa en ny familjemapp, och att skapa kräver
+  två tryck.
+- Mapparna ligger i `FamilyApps/Abroad` och `FamilyApps/Abroad Personal`, som i
+  Ledger. Äldre mappar direkt i OneDrive hittas fortfarande och kan flyttas
+  från inställningarna (samma id, så synk, delning och länkar fortsätter).
 
 ## Planerat
 
