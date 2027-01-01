@@ -242,16 +242,18 @@ export function createOneDrive(opts) {
   }
 
   // Small files in one PUT; bigger ones through an upload session.
-  async function uploadFile(ref, rel, blob, contentType) {
+  // o.replace: write over a file with the same name instead of adding "name 1".
+  async function uploadFile(ref, rel, blob, contentType, o) {
+    const behavior = o && o.replace ? 'replace' : 'rename';
     if (blob.size <= 4000000) {
-      const res = await graph(itemPath(ref, rel) + '/content?@microsoft.graph.conflictBehavior=rename', {
+      const res = await graph(itemPath(ref, rel) + '/content?@microsoft.graph.conflictBehavior=' + behavior, {
         method: 'PUT', headers: { 'Content-Type': contentType || 'application/octet-stream' }, body: blob
       });
       return res.json();
     }
     const s = await graph(itemPath(ref, rel) + '/createUploadSession', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'rename' } })
+      body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': behavior } })
     });
     const url = (await s.json()).uploadUrl;
     const chunk = 327680 * 10;

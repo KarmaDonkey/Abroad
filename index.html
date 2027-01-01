@@ -182,6 +182,9 @@
     border-radius: 14px; padding: 12px 14px; font-size: 13.5px; margin: 0 0 16px;
   }
   .banner.warn { background: rgba(178, 58, 46, 0.12); }
+  .sheet-box { background: var(--surface); border-radius: 18px; box-shadow: 0 2px 10px var(--shadow); padding: 12px 14px 14px; margin-top: 14px; }
+  .sb-text { margin: 2px 0 0; font-size: 14px; line-height: 1.45; }
+  .sb-text a { color: var(--accent); font-weight: 600; }
 
   /* Sheets */
   .sheet-backdrop {
@@ -318,15 +321,24 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2.1';
+  var APP_VERSION = '2.2';
   var STORE_KEY = 'abroad.data.v1';
   var KEY_STORE = 'abroad.claudeKey';        // the Claude key, on this device only
   var FAMILY_KEY_STORE = 'abroad.familyClaudeKey'; // a key the family folder's owner chose to share
   var SEEN_STORE = 'abroad.seenVersion';
   var SCHEMA = 3;
+  // Small settings kept in the browser go through store (in v2.3 it keeps
+  // nothing at all in "Inte min dator" mode).
+  var memStore = { d: {}, getItem: function (k) { return Object.prototype.hasOwnProperty.call(this.d, k) ? this.d[k] : null; },
+    setItem: function (k, v) { this.d[k] = String(v); }, removeItem: function (k) { delete this.d[k]; } };
+  var store = (function () { try { return window.localStorage || memStore; } catch (e) { return memStore; } })();
 
   /* The change log, newest first. Add an entry for every new version. */
   var VERSIONS = [
+    { v: '2.2', date: '2027-01-01', news: [
+      'Nödblad i OneDrive: på landets sida kan du spara en PDF med nödkort, försäkring, hälsa, resan och hjälparsidan på engelska och landets språk. Den ligger i din personliga mapp och går att öppna på onedrive.com från vilken dator som helst, om appen krånglar.',
+      'Abroad påminner dig när resan närmar sig och inget nödblad finns, eller om du har ändrat något sedan det sparades.'
+    ] },
     { v: '2.1', date: '2026-12-29', news: [
       'Inbjudningslänk och QR-kod till familjemappen. Microsoft har slutat visa mappar som andra delat, så den som bjuds in klistrar in länken eller skannar koden i Abroad, på samma sätt som i Ledger. Länken är ingen inloggning: mappen öppnas bara för konton som har bjudits in.',
       'Samma sak för personliga uppgifter: den du delar dem med får en länk.',
@@ -897,6 +909,10 @@
     html += cloudBanners();
     var miss = requiredMissing();
     if (miss.length) html += '<div class="banner warn">⚠️ Fyll i ' + esc(miss.join(' och ')) + ' på nödkortet. <a href="#general">Gå dit</a></div>';
+    sheetReminders().forEach(function (c) {
+      html += '<div class="banner">📄 Resan till ' + esc(c.name) + ' närmar sig. ' + (sheetInfo(c.code) ? 'Nödbladet i OneDrive är inte uppdaterat.' : 'Spara ett nödblad i OneDrive, så når du det från vilken dator som helst.') +
+        ' <a href="#c=' + encodeURIComponent(c.code) + '">Gå dit</a></div>';
+    });
     var jobs = translationJobs(false).length;
     if (jobs) html += '<div class="banner">🌐 ' + jobs + (jobs === 1 ? ' uppgift' : ' uppgifter') + ' för hjälpare behöver översättas. <a href="#" data-act="translate">Översätt</a></div>';
     return html;
@@ -1021,6 +1037,7 @@
       if (miss.length) html += '<div class="banner warn" style="margin-top:16px">⚠️ Fyll i ' + esc(miss.join(' och ')) + ' på nödkortet.</div>';
     } else {
       html += '<div style="margin-top:16px"><button class="sos-btn" data-act="helper" data-scope="' + esc(c.code) + '">🆘 Visa för hjälpare</button></div>';
+      html += sheetBox(c);
     }
     if (legacyLocked()) html += '<div class="banner" style="margin-top:16px">Några privata uppgifter är fortfarande låsta med den gamla PIN-koden. <button class="link" data-act="legacy-unlock">Lås upp</button></div>';
 
@@ -2605,18 +2622,173 @@
     });
   }
 
+  /* ---------- Emergency sheet (nödblad) as a PDF in OneDrive ---------- */
+  /* One PDF per country in the person's own folder, readable on onedrive.com
+     from any computer if the app does not work. Made by sheet.js. */
+
+  var SHEETS_STORE = 'abroad.sheets.v1';
+  function sheetInfos() { try { return JSON.parse(store.getItem(SHEETS_STORE)) || {}; } catch (e) { return {}; } }
+  function sheetInfo(code) { return sheetInfos()[code] || null; }
+  function setSheetInfo(code, info) {
+    var all = sheetInfos(); all[code] = info;
+    try { store.setItem(SHEETS_STORE, JSON.stringify(all)); } catch (e) { /* ignore */ }
+  }
+  function personalPathText() {
+    return (od && od.cfg.personalRef && od.cfg.personalRef.inApps ? 'FamilyApps › ' : '') + PERSONAL_FOLDER + ' › Nödblad';
+  }
+  function sheetFileName(c) { return 'Nödblad ' + safeName(c.name) + '.pdf'; }
+
+  function svValue(it) {
+    if (it.kind === 'date' || it.kind === 'daterange') return displayValue(it, it.value);
+    return it.value;
+  }
+
+  // The sheet's content. The first part is in Swedish, for us; the rest is
+  // what a helper is shown, in English and the country's language.
+  function sheetBlocks(code, when) {
+    var c = findCountry(code), b = [], name = myName();
+    b.push({ t: 'h1', text: 'Nödblad · ' + c.name });
+    b.push({ t: 'sub', text: (name ? name + ' · ' : '') + 'Sparat ' + when + ' från Abroad' });
+    b.push({ t: 'note', text: 'Om Abroad inte fungerar: logga in på onedrive.com och öppna ' + personalPathText() + '. ' +
+      'Bladet innehåller personliga uppgifter. Dela det bara med familjen. Sidorna på engelska längre fram kan visas för den som hjälper till.' });
+    function sec(title, items) {
+      var shown = items.filter(function (it) { return it.value && !it.enc; });
+      if (!shown.length) return;
+      b.push({ t: 'h2', text: title });
+      shown.forEach(function (it) {
+        b.push({ t: 'entry', label: it.label, lines: [{ text: svValue(it) }, it.level === 'private' ? { text: 'Privat', style: 'small' } : null] });
+      });
+    }
+    state.general.forEach(function (s) {
+      if (s.id === 'tips') return;
+      sec(s.title, s.items);
+      if (s.id === 'card') {
+        var rows = state.health.rows.filter(function (r) { return !r.enc && r.f; });
+        if (rows.length) {
+          b.push({ t: 'h2', text: 'Hälsa' });
+          ROW_ORDER.forEach(function (type) {
+            var list = rows.filter(function (r) { return r.type === type; });
+            if (!list.length) return;
+            b.push({ t: 'entry', label: ROW_TYPES[type].title, lines: list.map(function (r) {
+              var sv = {}; rowTrFields(r).forEach(function (f) { sv[f.name] = f.text; });
+              return { text: rowLine(r, sv) };
+            }) });
+          });
+        }
+      }
+    });
+    c.sections.forEach(function (s) { sec(c.name + ': ' + s.title, s.items); });
+    var docs = docsFor('general').concat(docsFor(code));
+    if (docs.length) {
+      b.push({ t: 'h2', text: 'Dokument i OneDrive' });
+      docs.forEach(function (d) {
+        b.push({ t: 'entry', label: d.title, lines: [{ text: d.place === 'shared' ? 'I familjemappen, under Dokument' : 'I din personliga mapp, under Dokument', style: 'small' }] });
+      });
+    }
+
+    var m = helperModel(code, null), loc = m.loc;
+    b.push({ t: 'page' });
+    b.push({ t: 'h1', text: m.en.help });
+    if (loc) b.push({ t: 'sub', text: loc.help });
+    b.push({ t: 'note', text: m.en.from + (loc ? ' ' + loc.from : '') });
+    m.groups.forEach(function (g) {
+      if (!g.medical) {
+        b.push({ t: 'h2', text: g.title });
+        g.entries.forEach(function (e) {
+          b.push({ t: 'entry', label: e.labelEn + (e.labelLoc ? ' · ' + e.labelLoc : ''), lines: [
+            { text: e.value }, { text: e.valueLoc, style: 'loc' }, e.sv ? { text: 'Svenska: ' + e.sv, style: 'small' } : null] });
+        });
+        return;
+      }
+      b.push({ t: 'h2', text: 'Medical information' });
+      b.push({ t: 'entry', label: '', lines: [{ text: '⚠ ' + DISCLAIMER.en, style: 'warn' }, loc ? { text: DISCLAIMER[m.lang], style: 'warn' } : null] });
+      g.types.forEach(function (t) {
+        var lines = [];
+        t.lines.forEach(function (l) {
+          lines.push({ text: l.text + (l.untranslated ? ' (Swedish, not translated)' : '') });
+          lines.push({ text: l.loc, style: 'loc' });
+          if (l.sv) lines.push({ text: 'Svenska: ' + l.sv, style: 'small' });
+        });
+        b.push({ t: 'entry', label: t.labelEn + (t.labelLoc ? ' · ' + t.labelLoc : ''), lines: lines });
+      });
+    });
+    if (!m.groups.length) b.push({ t: 'note', text: 'Inget är markerat som Hjälpare i Abroad ännu.' });
+    return b;
+  }
+  // Compares content, not the date the sheet was saved.
+  function sheetSig(code) { return JSON.stringify(sheetBlocks(code, '')); }
+  function sheetStale(code) { var i = sheetInfo(code); return !!i && i.sig !== sheetSig(code); }
+
+  function sheetBox(c) {
+    var info = sheetInfo(c.code), canSave = connected() && !!od.cfg.personalRef;
+    var html = '<div class="sheet-box"><p class="item-label">📄 Nödblad i OneDrive</p>';
+    if (info) {
+      var stale = sheetStale(c.code);
+      html += '<p class="sb-text">Sparat ' + esc(fmtTime(info.at)) + '.' + (stale ? ' <b>Något har ändrats sedan dess.</b>' : '') +
+        (info.webUrl ? ' <a href="' + esc(info.webUrl) + '" target="_blank" rel="noopener">Öppna i OneDrive</a>' : '') + '</p>';
+    } else {
+      html += '<p class="sb-text">En PDF med nödkort, försäkring, hälsa, resan och hjälparsidan. Den går att öppna på onedrive.com från vilken dator som helst, om appen krånglar.</p>';
+    }
+    html += canSave ? '<button class="list-btn" data-act="save-sheet" data-scope="' + esc(c.code) + '">' + (info ? '↻ Spara nödbladet igen' : 'Spara nödblad i OneDrive') + '</button>'
+      : '<p class="hint">Logga in på OneDrive för att spara nödbladet.</p>';
+    return html + '</div>';
+  }
+
+  // A trip that starts within three weeks and has no up-to-date sheet.
+  function sheetReminders() {
+    if (!connected() || !od.cfg.personalRef) return [];
+    var today = new Date().toISOString().slice(0, 10);
+    var soon = new Date(Date.now() + 21 * 86400000).toISOString().slice(0, 10);
+    return state.countries.filter(function (c) {
+      var d = findItemByKey(c, 'dates'), p = String(d && d.value || '').split('/');
+      if (p.length !== 2 || !isoDate(p[0]) || !isoDate(p[1])) return false;
+      if (p[0] > soon || p[1] < today) return false;
+      return !sheetInfo(c.code) || sheetStale(c.code);
+    });
+  }
+
+  var sheetModule = null;
+  function saveSheet(code) {
+    var c = findCountry(code);
+    if (!c || !connected() || !od.cfg.personalRef) return;
+    busy = true;
+    openSheet('<h3>Nödblad</h3><div class="spinner"></div><p class="hint" style="text-align:center">Gör nödbladet och sparar det i OneDrive…</p>');
+    var now = Date.now(), when = new Date(now).toLocaleString('sv-SE', { dateStyle: 'long', timeStyle: 'short' });
+    var blocks = sheetBlocks(code, when), sig = sheetSig(code);
+    var load = sheetModule ? Promise.resolve(sheetModule) : import('./sheet.js').then(function (m) { sheetModule = m; return m; });
+    load.then(function (m) {
+      return m.makeSheetPdf(blocks, 'Nödblad ' + c.name, function (i, n) { return 'Abroad · Nödblad ' + c.name + ' · sparat ' + when + ' · sida ' + i + ' av ' + n; });
+    }).then(function (pdf) {
+      return od.uploadFile(od.cfg.personalRef, 'Nödblad/' + sheetFileName(c), pdf.blob, 'application/pdf', { replace: true }).then(function (j) {
+        setSheetInfo(code, { at: now, sig: sig, webUrl: j.webUrl || '', pages: pdf.pages });
+        busy = false;
+        openSheet('<h3>Nödbladet är sparat</h3><p class="hint">' + pdf.pages + ' sidor i ' + esc(personalPathText()) + ' › ' + esc(sheetFileName(c)) + '.</p>' +
+          '<p class="hint">Från vilken dator som helst: logga in på onedrive.com med ditt Microsoft-konto och öppna mappen. ' +
+          'Om du har delat din personliga mapp med familjen kan de också öppna bladet.</p>' +
+          '<p class="hint">Spara igen om du ändrar något. Abroad påminner dig.</p>' +
+          '<div class="sheet-actions">' + (j.webUrl ? '<a class="btn" href="' + esc(j.webUrl) + '" target="_blank" rel="noopener">Öppna i OneDrive</a>' : '') +
+          '<button class="btn primary" id="shOk">Klar</button></div>', function () { $('shOk').onclick = function () { closeSheet(); render(); }; });
+      });
+    }).catch(function (e) {
+      busy = false;
+      openSheet('<h3>Nödblad</h3><p class="error">Kunde inte spara nödbladet' + (e && e.status ? ' (' + e.status + ')' : '') + '. Försök igen.</p>' +
+        '<div class="sheet-actions"><button class="btn" id="shOk">Stäng</button></div>', function () { $('shOk').onclick = closeSheet; });
+    });
+  }
+
   /* ---------- Helper mode ---------- */
 
   function helperLabelHtml(enText, locText) {
     return esc(enText) + (locText ? ' · <span class="loc">' + esc(locText) + '</span>' : '');
   }
-  function itemHelperLabel(it, lang) {
+  // { en, loc }: an item's label in English and in the country's language.
+  function itemHelperLabels(it, lang) {
     var t = it.key && LABELS[it.key];
-    if (t) return helperLabelHtml(t.en, lang !== 'en' ? t[lang] : '');
+    if (t) return { en: t.en, loc: lang !== 'en' ? t[lang] || '' : '' };
     var fields = itemTrFields(it);
     var en = it.en || ((freshTr(it, fields, 'en') || {}).label) || it.label;
-    var loc = lang !== 'en' ? ((freshTr(it, fields, lang) || {}).label) : '';
-    return helperLabelHtml(en, loc);
+    var loc = lang !== 'en' ? ((freshTr(it, fields, lang) || {}).label) || '' : '';
+    return { en: en, loc: loc };
   }
 
   function rowLine(r, m) {
@@ -2625,82 +2797,106 @@
     return (m.term || '') + (r.f.icd ? ' · ICD-10 ' + r.f.icd : '');
   }
 
-  // personId: show someone else's card (shared with me) instead of mine.
-  function openHelper(scope, personId) {
+  /* What a helper is shown, for the screen and for the emergency sheet.
+     personId: someone else's card (shared with me) instead of mine.
+     Returns { lang, en, loc, missing, groups }, where a group is
+     { title, entries } or { medical: true, types }. */
+  function helperModel(scope, personId) {
     var person = personId ? state.people[personId] : null;
     var c = scope === 'general' ? null : findCountry(scope);
     var lang = c && PHRASES[c.lang] ? c.lang : 'en';
-    var en = PHRASES.en, loc = lang !== 'en' ? PHRASES[lang] : null;
+    var loc = lang !== 'en' ? PHRASES[lang] : null;
+    var groups = [];
+
+    function entry(it) {
+      var v = it.value, lab = itemHelperLabels(it, lang);
+      var e = { kind: it.kind, labelEn: lab.en, labelLoc: lab.loc, value: v, valueLoc: '', sv: '' };
+      if (it.kind === 'date' || it.kind === 'daterange') {
+        var f = it.kind === 'date' ? fmtDate : fmtRange;
+        e.value = f(v, 'en'); e.valueLoc = loc ? f(v, lang) : '';
+      } else if (it.kind === 'blood') {
+        e.value = bloodIntl(v);
+      } else if (it.kind !== 'phone') {
+        var fields = itemTrFields(it);
+        var tEn = itemTranslatable(it) ? freshTr(it, fields, 'en') : null;
+        var tLoc = itemTranslatable(it) && loc ? freshTr(it, fields, lang) : null;
+        e.value = tEn && tEn.value ? tEn.value : v;
+        e.valueLoc = tLoc && tLoc.value ? tLoc.value : '';
+        e.sv = tEn ? v : '';
+      }
+      return e;
+    }
+    function group(title, items) {
+      var shown = items.filter(function (it) { return it.level === 'helper' && it.value && !it.enc; });
+      if (shown.length) groups.push({ title: title, entries: shown.map(entry) });
+    }
+
+    var byId = {}; state.general.forEach(function (s) { byId[s.id] = s; });
+    function personSec(id) { return (person.items || []).filter(function (it) { return it.scope === 'general' && it.sec === id; }); }
+    group('About me', person ? personSec('card') : byId.card ? byId.card.items : []);
+
+    var rows = (person ? person.rows || [] : state.health.rows).filter(function (r) { return r.level === 'helper' && !r.enc && r.f; });
+    if (rows.length) {
+      var types = [];
+      ROW_ORDER.forEach(function (type) {
+        var list = rows.filter(function (r) { return r.type === type; });
+        if (!list.length) return;
+        var lab = LABELS[ROW_TYPES[type].labelKey];
+        types.push({ labelEn: lab.en, labelLoc: loc ? lab[lang] : '', lines: list.map(function (r) {
+          var fields = rowTrFields(r);
+          var tEn = freshTr(r, fields, 'en'), tLoc = loc ? freshTr(r, fields, lang) : null;
+          var sv = {}; fields.forEach(function (f) { sv[f.name] = f.text; });
+          return { text: rowLine(r, tEn || sv), untranslated: !tEn, loc: tLoc ? rowLine(r, tLoc) : '', sv: tEn ? rowLine(r, sv) : '' };
+        }) });
+      });
+      groups.push({ medical: true, types: types });
+    }
+
+    group('Insurance', person ? personSec('ins') : byId.ins ? byId.ins.items : []);
+    state.general.forEach(function (s) { if (s.id !== 'card' && s.id !== 'ins') group('More', s.items); });
+    if (c) {
+      var titles = { trip: 'Where I am staying', emergency: 'Emergency numbers', embassy: 'Swedish Embassy', tips: 'More' };
+      c.sections.forEach(function (s) { group(titles[s.id] || 'More', s.items); });
+    }
+    return { lang: lang, en: PHRASES.en, loc: loc, missing: person ? [] : requiredMissing(), groups: groups };
+  }
+
+  function openHelper(scope, personId) {
+    var m = helperModel(scope, personId), en = m.en, loc = m.loc, lang = m.lang;
     var html = '<div class="helper"><div class="helper-inner">' +
       '<button class="helper-close" id="helperClose">Stäng</button>' +
       '<div class="helper-head"><p class="h-big">' + esc(en.help) + '</p>' +
       (loc ? '<p class="h-local">' + esc(loc.help) + '</p>' : '') +
       '<p class="h-small">' + esc(en.from) + (loc ? ' ' + esc(loc.from) : '') + '</p></div>';
-    var miss = person ? [] : requiredMissing();
-    if (miss.length) html += '<div class="h-warn">⚠️ (Till dig själv) ' + esc(miss.join(' och ')) + ' saknas på nödkortet.</div>';
-    var any = false;
+    if (m.missing.length) html += '<div class="h-warn">⚠️ (Till dig själv) ' + esc(m.missing.join(' och ')) + ' saknas på nödkortet.</div>';
 
-    function itemHtml(it) {
-      var v = it.value;
-      var out = '<div class="h-item"><p class="h-label">' + itemHelperLabel(it, lang) + '</p>';
-      if (it.kind === 'phone') {
-        out += '<p class="h-value"><a href="' + esc(telHref(v)) + '">' + esc(v) + '</a></p>' +
-          '<a class="h-call" href="' + esc(telHref(v)) + '">📞 ' + esc(en.call) + (loc ? ' · ' + esc(loc.call) : '') + '</a>';
-      } else if (it.kind === 'date' || it.kind === 'daterange') {
-        var f = it.kind === 'date' ? fmtDate : fmtRange;
-        out += '<p class="h-value">' + esc(f(v, 'en')) + '</p>' + (loc ? '<p class="h-loc">' + esc(f(v, lang)) + '</p>' : '');
-      } else if (it.kind === 'blood') {
-        out += '<p class="h-value">' + esc(bloodIntl(v)) + '</p>';
+    function itemHtml(e) {
+      var out = '<div class="h-item"><p class="h-label">' + helperLabelHtml(e.labelEn, e.labelLoc) + '</p>';
+      if (e.kind === 'phone') {
+        out += '<p class="h-value"><a href="' + esc(telHref(e.value)) + '">' + esc(e.value) + '</a></p>' +
+          '<a class="h-call" href="' + esc(telHref(e.value)) + '">📞 ' + esc(en.call) + (loc ? ' · ' + esc(loc.call) : '') + '</a>';
       } else {
-        var fields = itemTrFields(it);
-        var tEn = itemTranslatable(it) ? freshTr(it, fields, 'en') : null;
-        var tLoc = itemTranslatable(it) && loc ? freshTr(it, fields, lang) : null;
-        out += '<p class="h-value">' + esc(tEn && tEn.value ? tEn.value : v) + '</p>';
-        if (tLoc && tLoc.value) out += '<p class="h-loc">' + esc(tLoc.value) + '</p>';
-        if (tEn) out += '<p class="h-sv">Svenska: ' + esc(v) + '</p>';
+        out += '<p class="h-value">' + esc(e.value) + '</p>';
+        if (e.valueLoc) out += '<p class="h-loc">' + esc(e.valueLoc) + '</p>';
+        if (e.sv) out += '<p class="h-sv">Svenska: ' + esc(e.sv) + '</p>';
       }
       return out + '</div>';
     }
-    function group(title, items) {
-      var shown = items.filter(function (it) { return it.level === 'helper' && it.value && !it.enc; });
-      if (!shown.length) return '';
-      any = true;
-      return '<p class="h-group">' + esc(title) + '</p>' + shown.map(itemHtml).join('');
-    }
-
-    var byId = {}; state.general.forEach(function (s) { byId[s.id] = s; });
-    function personSec(id) { return (person.items || []).filter(function (it) { return it.scope === 'general' && it.sec === id; }); }
-    html += group('About me', person ? personSec('card') : byId.card ? byId.card.items : []);
-
-    var rows = (person ? person.rows || [] : state.health.rows).filter(function (r) { return r.level === 'helper' && !r.enc && r.f; });
-    if (rows.length) {
-      any = true;
+    m.groups.forEach(function (g) {
+      if (!g.medical) { html += '<p class="h-group">' + esc(g.title) + '</p>' + g.entries.map(itemHtml).join(''); return; }
       html += '<p class="h-group">Medical information</p><div class="h-disclaimer"><p>⚠️ ' + esc(DISCLAIMER.en) + '</p>' +
         (loc ? '<p>' + esc(DISCLAIMER[lang]) + '</p>' : '') + '</div>';
-      ROW_ORDER.forEach(function (type) {
-        var list = rows.filter(function (r) { return r.type === type; });
-        if (!list.length) return;
-        var lab = LABELS[ROW_TYPES[type].labelKey];
-        html += '<div class="h-item"><p class="h-label">' + helperLabelHtml(lab.en, loc ? lab[lang] : '') + '</p>';
-        list.forEach(function (r) {
-          var fields = rowTrFields(r);
-          var tEn = freshTr(r, fields, 'en'), tLoc = loc ? freshTr(r, fields, lang) : null;
-          var sv = {}; fields.forEach(function (f) { sv[f.name] = f.text; });
-          html += '<p class="h-value" style="font-size:21px">' + esc(rowLine(r, tEn || sv)) + (tEn ? '' : ' <span style="font-weight:400;font-size:14px">(Swedish, not translated)</span>') + '</p>';
-          if (tLoc) html += '<p class="h-loc">' + esc(rowLine(r, tLoc)) + '</p>';
-          if (tEn) html += '<p class="h-sv">Svenska: ' + esc(rowLine(r, sv)) + '</p>';
+      g.types.forEach(function (t) {
+        html += '<div class="h-item"><p class="h-label">' + helperLabelHtml(t.labelEn, t.labelLoc) + '</p>';
+        t.lines.forEach(function (l) {
+          html += '<p class="h-value" style="font-size:21px">' + esc(l.text) + (l.untranslated ? ' <span style="font-weight:400;font-size:14px">(Swedish, not translated)</span>' : '') + '</p>';
+          if (l.loc) html += '<p class="h-loc">' + esc(l.loc) + '</p>';
+          if (l.sv) html += '<p class="h-sv">Svenska: ' + esc(l.sv) + '</p>';
         });
         html += '</div>';
       });
-    }
-
-    html += group('Insurance', person ? personSec('ins') : byId.ins ? byId.ins.items : []);
-    state.general.forEach(function (s) { if (s.id !== 'card' && s.id !== 'ins') html += group('More', s.items); });
-    if (c) {
-      var titles = { trip: 'Where I am staying', emergency: 'Emergency numbers', embassy: 'Swedish Embassy', tips: 'More' };
-      c.sections.forEach(function (s) { html += group(titles[s.id] || 'More', s.items); });
-    }
-    if (!any) html += '<p class="h-empty">Inget är markerat som 🆘 Hjälpare ännu. Fyll i nödkortet och välj "🆘 Hjälpare" på det som ska synas här.</p>';
+    });
+    if (!m.groups.length) html += '<p class="h-empty">Inget är markerat som 🆘 Hjälpare ännu. Fyll i nödkortet och välj "🆘 Hjälpare" på det som ska synas här.</p>';
     html += '</div></div>';
     $('helperRoot').innerHTML = html;
     document.body.classList.add('sheet-open');
@@ -2724,6 +2920,7 @@
     else if (act === 'family-setup') familySetupSheet();
     else if (act === 'cloud-hint-off') { try { localStorage.setItem(CLOUD_HINT_STORE, '1'); } catch (x) { /* ignore */ } render(); }
     else if (act === 'add-doc') addDocSheet(scope);
+    else if (act === 'save-sheet') saveSheet(scope);
     else if (act === 'view-doc') viewDocSheet(id, el.getAttribute('data-person'));
     else if (act === 'add-country') addCountrySheet();
     else if (act === 'view-item') viewItemSheet(scope, sec, id);

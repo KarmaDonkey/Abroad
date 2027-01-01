@@ -14,7 +14,7 @@ och min dotter.
 
 - Repo: `KarmaDonkey/Abroad` (publikt).
 - Live: https://karmadonkey.github.io/Abroad/ via GitHub Pages.
-- Versionen står längst ner på sidan (v2.1 när den här filen skrevs). Den är en
+- Versionen står längst ner på sidan (v2.2 när den här filen skrevs). Den är en
   länk till sidan Om Abroad med ändringsloggen.
 
 ## Filer
@@ -118,6 +118,18 @@ och min dotter.
 - Mapparna ligger i `FamilyApps/Abroad` och `FamilyApps/Abroad Personal`, som i
   Ledger. Äldre mappar direkt i OneDrive hittas fortfarande och kan flyttas
   från inställningarna (samma id, så synk, delning och länkar fortsätter).
+
+### Nytt i v2.2: nödblad
+- På landets sida: **Spara nödblad i OneDrive**. `sheet.js` ritar A4-sidor på en
+  canvas med enhetens egna typsnitt (så thai och alla andra skrifter blir rätt)
+  och lägger dem som JPEG-bilder i en PDF. Ingen extern tjänst.
+- Innehåll: först på svenska (nödkort, hälsa, försäkring inklusive privata
+  rader, nummer hem, landets avsnitt, lista över dokument), sedan hjälparsidan
+  på engelska och landets språk (samma innehåll som 🆘-läget, via `helperModel`).
+- Sparas i den personliga mappen: `Nödblad/Nödblad <Land>.pdf`, och skrivs över
+  vid ny sparning (conflictBehavior=replace).
+- `abroad.sheets.v1` på enheten minns när bladet sparades och en signatur av
+  innehållet. Banner om resan börjar inom 21 dagar och bladet saknas eller är inaktuellt.
 
 ## Planerat
 
