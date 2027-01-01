@@ -1,4 +1,5 @@
-var CACHE_NAME = 'abroad-v2.3';
+var CACHE_PREFIX = 'abroad-';
+var CACHE_NAME = CACHE_PREFIX + 'v2.4';
 var APP_SHELL = [
   './',
   './index.html',
@@ -23,7 +24,9 @@ self.addEventListener('install', function (e) {
 self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== CACHE_NAME; }).map(function (k) { return caches.delete(k); }));
+      // All the family apps share one address (karmadonkey.github.io), so only
+      // Abroad's own old caches are removed, never Ledger's or the others'.
+      return Promise.all(keys.filter(function (k) { return k.indexOf(CACHE_PREFIX) === 0 && k !== CACHE_NAME; }).map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );
 });

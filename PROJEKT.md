@@ -14,7 +14,7 @@ och min dotter.
 
 - Repo: `KarmaDonkey/Abroad` (publikt).
 - Live: https://karmadonkey.github.io/Abroad/ via GitHub Pages.
-- Versionen står längst ner på sidan (v2.3 när den här filen skrevs). Den är en
+- Versionen står längst ner på sidan (v2.4 när den här filen skrevs). Den är en
   länk till sidan Om Abroad med ändringsloggen.
 
 ## Filer
@@ -150,6 +150,12 @@ och min dotter.
   (efter en lyckad synk). Väljs läget på en dator där Abroad har egna uppgifter
   utan att vara inloggad rörs de inte.
 - Säkerhetskopia (export/import) visas inte i läget.
+
+### v2.4
+- `sw.js` tar vid aktivering bara bort cacher som börjar med `abroad-` (CACHE_PREFIX).
+  Alla familjeappar delar adressen karmadonkey.github.io och därmed Cache Storage,
+  så den gamla regeln (allt utom den egna) raderade de andra apparnas offlinekopior.
+  Läget "Inte min dator" rensar redan bara `abroad-`-cacher.
 
 ## Planerat
 

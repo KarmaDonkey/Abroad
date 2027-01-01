@@ -324,7 +324,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2.3';
+  var APP_VERSION = '2.4';
   var STORE_KEY = 'abroad.data.v1';
   var KEY_STORE = 'abroad.claudeKey';        // the Claude key, on this device only
   var FAMILY_KEY_STORE = 'abroad.familyClaudeKey'; // a key the family folder's owner chose to share
@@ -343,6 +343,9 @@
 
   /* The change log, newest first. Add an entry for every new version. */
   var VERSIONS = [
+    { v: '2.4', date: '2027-01-01', news: [
+      'Rättning: när Abroad uppdateras tas bara Abroads egen gamla offlinekopia bort. Tidigare raderades även de andra familjeapparnas, så att de inte fungerade offline förrän de öppnats med nät igen.'
+    ] },
     { v: '2.3', date: '2027-01-01', news: [
       'Läget "Inte min dator", för en lånad dator eller ett internetkafé. Välj det när du loggar in, eller i inställningarna. Ingenting sparas i webbläsaren: uppgifterna läses från och sparas direkt i OneDrive, och Claude-nyckeln sparas inte heller.',
       'En rand högst upp visar att läget är på. "Logga ut och rensa" tar bort allt Abroad har haft i webbläsaren och loggar ut dig från Microsoft. Efter 30 minuter utan aktivitet sker det automatiskt.',
