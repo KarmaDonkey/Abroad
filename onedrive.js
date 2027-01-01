@@ -23,12 +23,20 @@ export function createOneDrive(opts) {
   const storeKey = opts.storeKey;           // localStorage key for this app's connection
   const sessionPrefix = opts.sessionPrefix; // sessionStorage prefix for the PKCE round trip
   const redirectUri = opts.redirectUri || (location.origin + location.pathname);
+  // "Inte min dator": the connection is kept in sessionStorage (dies with the
+  // tab) and the refresh token only in memory, never in the browser's storage.
+  const storage = opts.storage || localStorage;
+  const keepToken = opts.keepToken !== false;
 
   const cfg = Object.assign({ clientId: null, refreshToken: null, account: null, accountId: null, signInExpired: false }, readCfg());
   const rt = { accessToken: null, expiry: 0, lastError: null };
 
-  function readCfg() { try { return JSON.parse(localStorage.getItem(storeKey)) || {}; } catch (e) { return {}; } }
-  function saveCfg() { try { localStorage.setItem(storeKey, JSON.stringify(cfg)); } catch (e) { /* ignore */ } }
+  function readCfg() { try { return JSON.parse(storage.getItem(storeKey)) || {}; } catch (e) { return {}; } }
+  function saveCfg() {
+    const out = Object.assign({}, cfg);
+    if (!keepToken) delete out.refreshToken;
+    try { storage.setItem(storeKey, JSON.stringify(out)); } catch (e) { /* ignore */ }
+  }
 
   function b64url(buf) {
     const bytes = new Uint8Array(buf); let s = '';
@@ -38,12 +46,12 @@ export function createOneDrive(opts) {
   function randomString(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); return b64url(a.buffer).slice(0, n); }
 
   const SILENT_KEY = storeKey + '.silentAt';
-  function lastSilent() { try { return Number(localStorage.getItem(SILENT_KEY)) || 0; } catch (e) { return 0; } }
+  function lastSilent() { try { return Number(storage.getItem(SILENT_KEY)) || 0; } catch (e) { return 0; } }
 
   async function startLogin(o) {
     if (!cfg.clientId) throw new Error('no_client_id');
     const silent = !!(o && o.silent);
-    if (silent) { try { localStorage.setItem(SILENT_KEY, String(Date.now())); } catch (e) { /* ignore */ } }
+    if (silent) { try { storage.setItem(SILENT_KEY, String(Date.now())); } catch (e) { /* ignore */ } }
     const verifier = randomString(64);
     const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
     const state = randomString(24);
@@ -53,8 +61,9 @@ export function createOneDrive(opts) {
       client_id: cfg.clientId, response_type: 'code', redirect_uri: redirectUri, response_mode: 'query',
       scope: SCOPES, code_challenge: challenge, code_challenge_method: 'S256', state: state
     });
-    if (cfg.account && cfg.account.indexOf('@') > 0) p.set('login_hint', cfg.account);
+    if (cfg.account && cfg.account.indexOf('@') > 0 && !(o && o.chooseAccount)) p.set('login_hint', cfg.account);
     if (silent) p.set('prompt', 'none');
+    else if (o && o.chooseAccount) p.set('prompt', 'select_account'); // a shared computer may remember someone else
     location.assign(AUTHORITY + '/oauth2/v2.0/authorize?' + p.toString());
   }
 
@@ -115,9 +124,14 @@ export function createOneDrive(opts) {
   }
 
   // At start only: renew an expired sign-in quietly, at most once per 10 minutes.
-  function maybeSilentSignIn() {
-    if (!cfg.clientId || cfg.refreshToken || !cfg.signInExpired) return false;
-    if (navigator.onLine === false || Date.now() - lastSilent() < 600000) return false;
+  // o.afterReload: the token was only in memory ("Inte min dator"), so after a
+  // reload try quietly while Microsoft still knows the person. A failed try
+  // sets signInExpired, and then the person signs in by hand.
+  function maybeSilentSignIn(o) {
+    const afterReload = !!(o && o.afterReload);
+    if (!cfg.clientId || cfg.refreshToken) return false;
+    if (afterReload ? (!cfg.account || cfg.signInExpired) : !cfg.signInExpired) return false;
+    if (navigator.onLine === false || Date.now() - lastSilent() < (afterReload ? 3000 : 600000)) return false;
     startLogin({ silent: true });
     return true;
   }
@@ -321,6 +335,12 @@ export function createOneDrive(opts) {
     myDrive = null;
     rt.accessToken = null; saveCfg();
   }
+  // Forgets everything, in memory too ("Inte min dator").
+  function forgetAll() {
+    Object.keys(cfg).forEach((k) => { if (k !== 'clientId') delete cfg[k]; });
+    rt.accessToken = null; myDrive = null;
+    try { storage.removeItem(storeKey); storage.removeItem(SILENT_KEY); } catch (e) { /* ignore */ }
+  }
 
   return {
     cfg: cfg, saveCfg: saveCfg, lastError: () => rt.lastError,
@@ -328,11 +348,16 @@ export function createOneDrive(opts) {
     isConnected: () => !!cfg.refreshToken,
     startLogin, handleRedirect, token, maybeSilentSignIn, graph, loadMe,
     findFolder, readJson, writeJson, listChildren, uploadFile, downloadBlob, deleteItem,
-    invite, permissions, removePermission, readFamily, updateFamily, disconnect, itemPath, openFolder, moveIntoApps, myDriveId
+    invite, permissions, removePermission, readFamily, updateFamily, disconnect, forgetAll, itemPath, openFolder, moveIntoApps, myDriveId
   };
 }
 
 // Accepts a bare Client ID, Ledger's setup link, or any text with one in it.
+// Signs out of Microsoft in this browser and comes back to the app.
+export function logoutUrl(back) {
+  return AUTHORITY + '/oauth2/v2.0/logout?post_logout_redirect_uri=' + encodeURIComponent(back);
+}
+
 export function clientIdFromText(text) {
   const m = String(text || '').match(/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/);
   return m ? m[0].toLowerCase() : null;

@@ -1,4 +1,4 @@
-var CACHE_NAME = 'abroad-v2.2';
+var CACHE_NAME = 'abroad-v2.3';
 var APP_SHELL = [
   './',
   './index.html',

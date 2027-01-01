@@ -182,6 +182,9 @@
     border-radius: 14px; padding: 12px 14px; font-size: 13.5px; margin: 0 0 16px;
   }
   .banner.warn { background: rgba(178, 58, 46, 0.12); }
+  .borrowed-band { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: #8a4b00; color: #fff; font-size: 13.5px; padding: 9px 12px; border-radius: 0 0 12px 12px; margin: -8px 0 12px; }
+  .borrowed-band button { background: #fff; color: #8a4b00; border: 0; border-radius: 10px; padding: 7px 10px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
   .sheet-box { background: var(--surface); border-radius: 18px; box-shadow: 0 2px 10px var(--shadow); padding: 12px 14px 14px; margin-top: 14px; }
   .sb-text { margin: 2px 0 0; font-size: 14px; line-height: 1.45; }
   .sb-text a { color: var(--accent); font-weight: 600; }
@@ -321,20 +324,30 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2.2';
+  var APP_VERSION = '2.3';
   var STORE_KEY = 'abroad.data.v1';
   var KEY_STORE = 'abroad.claudeKey';        // the Claude key, on this device only
   var FAMILY_KEY_STORE = 'abroad.familyClaudeKey'; // a key the family folder's owner chose to share
   var SEEN_STORE = 'abroad.seenVersion';
   var SCHEMA = 3;
-  // Small settings kept in the browser go through store (in v2.3 it keeps
-  // nothing at all in "Inte min dator" mode).
+  // Everything Abroad keeps in the browser goes through store. In the mode
+  // "Inte min dator" (a borrowed computer) it is memStore: nothing is kept in
+  // the browser, and it is gone when the tab is closed or the person logs out.
+  var BORROWED_FLAG = 'abroad.borrowed', LOGGED_OUT_FLAG = 'abroad.loggedOut';
+  function sessionGet(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  var borrowed = sessionGet(BORROWED_FLAG) === '1';
+  var loggedOut = !borrowed && sessionGet(LOGGED_OUT_FLAG) === '1';
   var memStore = { d: {}, getItem: function (k) { return Object.prototype.hasOwnProperty.call(this.d, k) ? this.d[k] : null; },
     setItem: function (k, v) { this.d[k] = String(v); }, removeItem: function (k) { delete this.d[k]; } };
-  var store = (function () { try { return window.localStorage || memStore; } catch (e) { return memStore; } })();
+  var store = borrowed || loggedOut ? memStore : (function () { try { return window.localStorage || memStore; } catch (e) { return memStore; } })();
 
   /* The change log, newest first. Add an entry for every new version. */
   var VERSIONS = [
+    { v: '2.3', date: '2027-01-01', news: [
+      'Läget "Inte min dator", för en lånad dator eller ett internetkafé. Välj det när du loggar in, eller i inställningarna. Ingenting sparas i webbläsaren: uppgifterna läses från och sparas direkt i OneDrive, och Claude-nyckeln sparas inte heller.',
+      'En rand högst upp visar att läget är på. "Logga ut och rensa" tar bort allt Abroad har haft i webbläsaren och loggar ut dig från Microsoft. Efter 30 minuter utan aktivitet sker det automatiskt.',
+      'Använd ett privat fönster och svara nej när Microsoft frågar om du vill förbli inloggad.'
+    ] },
     { v: '2.2', date: '2027-01-01', news: [
       'Nödblad i OneDrive: på landets sida kan du spara en PDF med nödkort, försäkring, hälsa, resan och hjälparsidan på engelska och landets språk. Den ligger i din personliga mapp och går att öppna på onedrive.com från vilken dator som helst, om appen krånglar.',
       'Abroad påminner dig när resan närmar sig och inget nödblad finns, eller om du har ändrat något sedan det sparades.'
@@ -634,8 +647,9 @@
   var storageOk = true;
   function load() {
     try {
-      var raw = localStorage.getItem(STORE_KEY);
+      var raw = store.getItem(STORE_KEY);
       state = raw ? migrate(JSON.parse(raw)) : defaultState();
+      if (borrowed) state.countries = []; // the family's countries come from OneDrive
       if (!raw) setSeen(APP_VERSION); // nothing new to tell someone who just started
       saveLocal();
     } catch (e) {
@@ -645,7 +659,7 @@
   }
   function saveLocal() {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      store.setItem(STORE_KEY, JSON.stringify(state));
       storageOk = true;
     } catch (e) {
       storageOk = false;
@@ -655,15 +669,15 @@
   // Every change the user makes: saved here at once, then to OneDrive shortly after.
   function save() { saveLocal(); scheduleSync(); }
 
-  function getSeen() { try { return localStorage.getItem(SEEN_STORE) || ''; } catch (e) { return ''; } }
-  function setSeen(v) { try { localStorage.setItem(SEEN_STORE, v); } catch (e) { /* ignore */ } }
+  function getSeen() { try { return store.getItem(SEEN_STORE) || ''; } catch (e) { return ''; } }
+  function setSeen(v) { try { store.setItem(SEEN_STORE, v); } catch (e) { /* ignore */ } }
 
   function getClaudeKey() {
-    try { return localStorage.getItem(KEY_STORE) || localStorage.getItem(FAMILY_KEY_STORE) || ''; } catch (e) { return ''; }
+    try { return store.getItem(KEY_STORE) || store.getItem(FAMILY_KEY_STORE) || ''; } catch (e) { return ''; }
   }
-  function ownClaudeKey() { try { return localStorage.getItem(KEY_STORE) || ''; } catch (e) { return ''; } }
+  function ownClaudeKey() { try { return store.getItem(KEY_STORE) || ''; } catch (e) { return ''; } }
   function setClaudeKey(key) {
-    try { if (key) localStorage.setItem(KEY_STORE, key); else localStorage.removeItem(KEY_STORE); } catch (e) { /* ignore */ }
+    try { if (key) store.setItem(KEY_STORE, key); else store.removeItem(KEY_STORE); } catch (e) { /* ignore */ }
   }
 
   /* ---------- Leftovers from the v1 PIN ---------- */
@@ -894,6 +908,7 @@
     var html = r.view === 'home' ? renderHome() : r.view === 'about' ? renderAbout() : r.view === 'person' ? renderPerson(r.id) : renderScope(r.scope);
     html += syncLine();
     html += '<a class="app-version" href="#about">Abroad v' + APP_VERSION + '</a>';
+    if (borrowed) html = borrowedBand() + html;
     $('app').innerHTML = html;
   }
 
@@ -907,7 +922,7 @@
     if (getSeen() !== APP_VERSION) html += '<div class="banner">✨ Abroad har uppdaterats till v' + APP_VERSION + '. <a href="#about">Se vad som är nytt</a></div>';
     if (legacyLocked()) html += '<div class="banner warn">🔒 PIN-koden finns inte längre. Skriv den en sista gång så flyttas dina privata uppgifter ut ur krypteringen. <button class="link" data-act="legacy-unlock">Lås upp</button></div>';
     html += cloudBanners();
-    var miss = requiredMissing();
+    var miss = borrowed && !connected() ? [] : requiredMissing(); // nothing is loaded before signing in
     if (miss.length) html += '<div class="banner warn">⚠️ Fyll i ' + esc(miss.join(' och ')) + ' på nödkortet. <a href="#general">Gå dit</a></div>';
     sheetReminders().forEach(function (c) {
       html += '<div class="banner">📄 Resan till ' + esc(c.name) + ' närmar sig. ' + (sheetInfo(c.code) ? 'Nödbladet i OneDrive är inte uppdaterat.' : 'Spara ett nödblad i OneDrive, så når du det från vilken dator som helst.') +
@@ -1568,14 +1583,16 @@
         '<button class="list-btn" id="sClientSave">Spara</button>';
     } else if (!connected()) {
       html += '<p class="hint">' + (c.signInExpired ? 'Inloggningen har gått ut. Logga in igen för att synka.' : 'Logga in med ditt Microsoft-konto så sparas Abroad i ditt OneDrive och kan delas med familjen. Samma konto som i Ledger.') + '</p>' +
-        '<button class="list-btn" id="sLogin">☁︎ Logga in med Microsoft</button>';
+        '<button class="list-btn" id="sLogin">☁︎ Logga in med Microsoft</button>' +
+        (borrowed ? '' : '<button class="list-btn" id="sBorrowed">🖥️ Inte min dator: logga in utan att spara något här</button>');
     } else {
       html += '<p class="hint">Inloggad som ' + esc(c.account || c.displayName || '') + '. ' + esc(syncText()) + '</p>' +
         '<button class="list-btn" id="sSync">↻ Synka nu</button>' +
         '<button class="list-btn" id="sFamily">👨‍👧 Familjen och delning</button>' +
         (foldersToMove().length ? '<p class="hint">Familjeapparna samlar sina mappar i "FamilyApps" i ditt OneDrive, som Ledger. Abroads mappar ligger fortfarande direkt i OneDrive.</p>' +
           '<button class="list-btn" id="sMove">Flytta Abroads mappar till FamilyApps</button>' : '') +
-        '<button class="list-btn" id="sLogout">Logga ut från OneDrive</button>';
+        (borrowed ? '<button class="list-btn" id="sBorrowedExit">🖥️ Logga ut och rensa</button><p class="hint">Inte min dator: inget sparas i webbläsaren. Du loggas ut automatiskt efter 30 minuter utan aktivitet.</p>'
+          : '<button class="list-btn" id="sBorrowed">🖥️ Byt till Inte min dator</button><button class="list-btn" id="sLogout">Logga ut från OneDrive</button>');
     }
     var own = ownClaudeKey(), famKey = !own && getClaudeKey();
     html += '<h2>Claude</h2><p class="hint">' + (own ? '🔑 En nyckel är sparad.' : famKey ? '🔑 Du använder nyckeln som familjemappens ägare delar.' :
@@ -1583,13 +1600,14 @@
       (own ? '<button class="list-btn" id="sKeyNew">Byt nyckel</button><button class="list-btn" id="sKeyDel">Ta bort nyckeln</button>'
            : '<button class="list-btn" id="sKeyNew">🔑 Lägg till Claude-nyckel</button>');
     if (own && isFamilyOwner()) html += '<label class="chk"><input type="checkbox" id="sShareKey"' + (shareKeyOn() ? ' checked' : '') + '><span>Låt familjen använda nyckeln. Den sparas då i familjemappen.</span></label>';
-    html += '<h2>Säkerhetskopia</h2><p class="hint">' + (connected() ? 'Allt finns i ditt OneDrive, men en egen kopia kan vara bra att ha. ' :
+    if (borrowed) html += '<h2>Säkerhetskopia</h2><p class="hint">Inte på en lånad dator: filen skulle bli kvar här. Allt finns i ditt OneDrive.</p>';
+    else html += '<h2>Säkerhetskopia</h2><p class="hint">' + (connected() ? 'Allt finns i ditt OneDrive, men en egen kopia kan vara bra att ha. ' :
       'Utan OneDrive sparas allt bara på den här enheten. Om du tar bort Abroad från hemskärmen kan uppgifterna försvinna. Exportera då och då. ') +
       'Filen innehåller även privata uppgifter i klartext. Claude-nyckeln följer inte med.</p>' +
       '<button class="list-btn" id="sExport">⬆︎ Exportera säkerhetskopia</button>' +
       '<button class="list-btn" id="sImport">⬇︎ Läs in säkerhetskopia</button>' +
-      '<input type="file" id="importFile" accept="application/json,.json" hidden>' +
-      '<h2>Om</h2><button class="list-btn" id="sAbout">Om Abroad och vad som är nytt</button>' +
+      '<input type="file" id="importFile" accept="application/json,.json" hidden>';
+    html += '<h2>Om</h2><button class="list-btn" id="sAbout">Om Abroad och vad som är nytt</button>' +
       '<p class="hint" style="margin-top:22px">Abroad v' + APP_VERSION + '</p>' +
       '<div class="sheet-actions"><button class="btn" id="sClose">Stäng</button></div>';
     openSheet(html, function () {
@@ -1624,9 +1642,12 @@
         setClaudeKey(''); pushClaudeKey(null); scheduleSync(); closeSheet(); render();
       };
       if ($('sShareKey')) $('sShareKey').onchange = function () {
-        try { localStorage.setItem(SHARE_KEY_STORE, $('sShareKey').checked ? '1' : '0'); } catch (e) { /* ignore */ }
+        try { store.setItem(SHARE_KEY_STORE, $('sShareKey').checked ? '1' : '0'); } catch (e) { /* ignore */ }
         scheduleSync();
       };
+      if ($('sBorrowed')) $('sBorrowed').onclick = borrowedStartSheet;
+      if ($('sBorrowedExit')) $('sBorrowedExit').onclick = function () { closeSheet(); borrowedExit(false); };
+      if (borrowed) return;
       $('sExport').onclick = exportBackup;
       $('sImport').onclick = function () { $('importFile').click(); };
       $('importFile').onchange = function (e) { var f = e.target.files[0]; if (f) importBackup(f); };
@@ -1719,7 +1740,7 @@
   var cloud = { status: 'off', message: '', lastSync: 0, syncing: false, again: false, timer: null };
 
   function redirectUri() { return location.origin + location.pathname.replace(/index\.html$/, ''); }
-  function ledgerClientId() { try { var o = JSON.parse(localStorage.getItem('ledger.onedrive.v1')); return (o && o.clientId) || null; } catch (e) { return null; } }
+  function ledgerClientId() { try { var o = JSON.parse(store.getItem('ledger.onedrive.v1')); return (o && o.clientId) || null; } catch (e) { return null; } }
   function connected() { return !!(od && od.isConnected()); }
   function foldersToMove() {
     if (!connected()) return [];
@@ -1727,15 +1748,16 @@
     return [c.familyRef && c.familyRef.mode === 'own' ? c.familyRef : null, c.personalRef].filter(function (r) { return r && r.inApps !== true; });
   }
   function isFamilyOwner() { return !!(od && od.cfg.familyRef && od.cfg.familyRef.mode === 'own'); }
-  function shareKeyOn() { try { return localStorage.getItem(SHARE_KEY_STORE) === '1'; } catch (e) { return false; } }
-  function hintOff() { try { return localStorage.getItem(CLOUD_HINT_STORE) === '1'; } catch (e) { return false; } }
+  function shareKeyOn() { try { return store.getItem(SHARE_KEY_STORE) === '1'; } catch (e) { return false; } }
+  function hintOff() { try { return store.getItem(CLOUD_HINT_STORE) === '1'; } catch (e) { return false; } }
   function cloudErr(code) { var e = new Error(code); e.code = code; return e; }
 
   function loadOD() {
     if (od) return Promise.resolve(od);
     return import('./onedrive.js').then(function (m) {
       odModule = m;
-      od = m.createOneDrive({ storeKey: 'abroad.onedrive.v1', sessionPrefix: 'abroad.od.', redirectUri: redirectUri() });
+      od = m.createOneDrive({ storeKey: 'abroad.onedrive.v1', sessionPrefix: 'abroad.od.', redirectUri: redirectUri(),
+        storage: borrowed ? sessionStorage : undefined, keepToken: !borrowed });
       // Set up once for the whole family: the built-in ID, or Ledger's on the same site.
       if (!od.cfg.clientId) { var id = CLIENT_IDS[location.hostname] || ledgerClientId(); if (id) od.setClientId(id); }
       return od;
@@ -1753,7 +1775,11 @@
           render();
         });
       }
-      if (o.maybeSilentSignIn()) return;
+      if (borrowed && /^#borrowed-login/.test(location.hash)) {
+        history.replaceState(null, '', location.pathname + location.search);
+        if (o.cfg.clientId) { o.startLogin({ chooseAccount: true }).catch(function () { render(); }); return; }
+      }
+      if (o.maybeSilentSignIn({ afterReload: borrowed })) return;
       render();
       if (o.isConnected()) return syncNow();
     }).catch(function () { render(); });
@@ -1816,7 +1842,7 @@
     if (!od) return;
     if (!od.cfg.clientId) { settingsSheet(); return; }
     cloud.message = '';
-    od.startLogin().catch(function () { alert('Inloggningen kunde inte starta.'); });
+    od.startLogin({ chooseAccount: borrowed }).catch(function () { alert('Inloggningen kunde inte starta.'); });
   }
 
   // familjeappar.json in the app registration's own folder holds what every
@@ -1839,13 +1865,14 @@
     }).catch(function () {});
   }
   function adoptFamilyKey(k) {
-    try { if (k) localStorage.setItem(FAMILY_KEY_STORE, k); else localStorage.removeItem(FAMILY_KEY_STORE); } catch (e) { /* ignore */ }
+    try { if (k) store.setItem(FAMILY_KEY_STORE, k); else store.removeItem(FAMILY_KEY_STORE); } catch (e) { /* ignore */ }
   }
 
   function scheduleSync() {
     if (!connected()) return;
     clearTimeout(cloud.timer);
-    cloud.timer = setTimeout(syncNow, 1500);
+    // On a borrowed computer changes go to OneDrive at once: nothing is kept here.
+    cloud.timer = setTimeout(function () { cloud.timer = null; syncNow(); }, borrowed ? 300 : 1500);
   }
 
   function syncNow() {
@@ -2105,8 +2132,10 @@
     var html = '';
     if (!connected()) {
       if (od.cfg.signInExpired) html += '<div class="banner warn">☁︎ Inloggningen till OneDrive har gått ut. <button class="link" data-act="od-login">Logga in igen</button></div>';
-      else if (!hintOff()) html += '<div class="banner">☁︎ Nytt: logga in med ditt Microsoft-konto så sparas Abroad i OneDrive och kan delas med familjen. ' +
-        '<button class="link" data-act="od-login">Logga in</button><button class="link dismiss" data-act="cloud-hint-off">Inte nu</button></div>';
+      else if (borrowed) html += '<div class="banner">🖥️ Logga in med ditt Microsoft-konto för att se dina uppgifter. Inget sparas på den här datorn. <button class="link" data-act="od-login">Logga in</button></div>';
+      else if (!hintOff()) html += '<div class="banner">☁︎ Logga in med ditt Microsoft-konto så sparas Abroad i OneDrive och kan delas med familjen. ' +
+        '<button class="link" data-act="od-login">Logga in</button><button class="link dismiss" data-act="cloud-hint-off">Inte nu</button>' +
+        '<br><button class="link" data-act="borrowed-start" style="margin-top:6px">🖥️ Lånad dator? Logga in utan att spara något här</button></div>';
     } else if (cloud.status === 'expired') {
       html += '<div class="banner warn">☁︎ OneDrive vill att du loggar in igen. <button class="link" data-act="od-login">Logga in</button></div>';
     } else if (cloud.status === 'nofamily') {
@@ -2114,6 +2143,143 @@
     }
     if (cloud.message) html += '<div class="banner warn">' + esc(cloud.message) + '</div>';
     return html;
+  }
+
+  /* ---------- "Inte min dator": a borrowed computer ---------- */
+  /* Nothing is kept in the browser: the data lives in memory (memStore) and is
+     read from and written to OneDrive directly, the sign-in's refresh token is
+     kept in memory only, and the service worker and its cache are not used.
+     Only the flag and the OneDrive connection's ids are in sessionStorage,
+     which the browser removes when the tab is closed. Logging out clears it
+     all and signs out of Microsoft too. */
+
+  var IDLE_LIMIT = 30 * 60000;
+  var lastActive = Date.now();
+
+  // Does this browser's Abroad hold anything someone has written? (Then it is
+  // someone's own device, and nothing of it is removed.)
+  function localHasData() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return false;
+      var s = JSON.parse(raw), found = false;
+      JSON.stringify(s, function (k, v) { if (k === 'u' && v > 0) found = true; return v; });
+      var od0 = JSON.parse(localStorage.getItem('abroad.onedrive.v1') || '{}');
+      return found || !!od0.refreshToken || hasEncrypted(s);
+    } catch (e) { return false; }
+  }
+  function clearAbroadStorage(area) {
+    try {
+      var keys = [];
+      for (var i = 0; i < area.length; i++) { var k = area.key(i); if (k && k.indexOf('abroad.') === 0) keys.push(k); }
+      keys.forEach(function (k) { area.removeItem(k); });
+    } catch (e) { /* ignore */ }
+  }
+  // The app's offline copy: the cache and the service worker.
+  function clearOffline() {
+    var jobs = [];
+    if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('abroad-') === 0; }).map(function (k) { return caches.delete(k); })); }));
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+      jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+        var here = new URL(redirectUri()).pathname;
+        return Promise.all(rs.filter(function (r) { return new URL(r.scope).pathname === here; }).map(function (r) { return r.unregister(); }));
+      }));
+    }
+    return Promise.all(jobs).catch(function () {});
+  }
+
+  function borrowedStartSheet() {
+    var own = !borrowed && (connected() || localHasData());
+    var html = '<h3>🖥️ Inte min dator</h3><p class="hint" style="margin-top:0">För en dator som inte är din, till exempel på ett internetkafé eller hos någon annan.</p>' +
+      '<ul class="hint" style="padding-left:18px">' +
+      '<li>Ingenting sparas i webbläsaren. Allt läses från och sparas direkt i ditt OneDrive.</li>' +
+      '<li>När du loggar ut rensas allt Abroad har haft i webbläsaren, och du loggas också ut från Microsoft. Du loggas ut automatiskt efter 30 minuter utan aktivitet.</li>' +
+      '<li><b>Använd ett privat fönster</b> (inkognito) om du kan.</li>' +
+      '<li>Svara <b>Nej</b> när Microsoft frågar om du vill förbli inloggad.</li>' +
+      '<li>Ladda inte ner dokument. Filer som laddas ner blir kvar på datorn.</li></ul>';
+    if (own) html += '<p class="hint">' + (connected()
+      ? 'Du är inloggad som vanligt här. Om du byter till Inte min dator tas allt Abroad har sparat i den här webbläsaren bort. Det finns kvar i OneDrive, men ändringar som inte har hunnit synkas försvinner.'
+      : 'Abroad har uppgifter sparade i den här webbläsaren. De rörs inte, men syns inte medan du använder Inte min dator.') + '</p>';
+    html += '<p class="error" id="bErr" hidden></p><div class="sheet-actions"><button class="btn" id="bCancel">Avbryt</button><button class="btn primary" id="bGo">' +
+      (connected() ? 'Byt till Inte min dator' : 'Logga in') + '</button></div>';
+    openSheet(html, function () {
+      $('bCancel').onclick = closeSheet;
+      $('bGo').onclick = function () {
+        $('bGo').disabled = true;
+        var first = Promise.resolve();
+        if (connected()) {
+          first = syncNow().then(function () {
+            if (cloud.status !== 'ok' && cloud.status !== 'nofamily') throw new Error('sync');
+            clearAbroadStorage(localStorage);
+          });
+        } else if (!localHasData()) {
+          clearAbroadStorage(localStorage); // only what opening the page wrote
+        }
+        first.then(clearOffline).then(function () {
+          try {
+            sessionStorage.setItem(BORROWED_FLAG, '1'); sessionStorage.removeItem(LOGGED_OUT_FLAG);
+            // Keep the Client ID (and a family folder link) for the sign-in, nothing else.
+            var keep = { clientId: od && od.cfg.clientId };
+            if (od && od.cfg.pendingFamily) keep.pendingFamily = od.cfg.pendingFamily;
+            if (od && od.cfg.familyRef && od.cfg.familyRef.mode === 'shared') keep.pendingFamily = { driveId: od.cfg.familyRef.driveId, id: od.cfg.familyRef.id };
+            sessionStorage.setItem('abroad.onedrive.v1', JSON.stringify(keep));
+          } catch (e) { /* ignore */ }
+          location.replace(redirectUri() + '#borrowed-login');
+          location.reload();
+        }, function () {
+          $('bGo').disabled = false;
+          showErr('bErr', 'Kunde inte synka med OneDrive först, så inget har ändrats. Försök igen om en stund.');
+        });
+      };
+    });
+  }
+
+  function borrowedBand() {
+    return '<div class="borrowed-band"><span>🖥️ <b>Inte min dator.</b> Inget sparas här.</span>' +
+      '<button data-act="borrowed-exit">Logga ut och rensa</button></div>';
+  }
+
+  // Clears everything and signs out of Microsoft. auto: after 30 idle minutes.
+  function borrowedExit(auto) {
+    var pending = cloud.syncing || !!cloud.timer;
+    var step = pending && connected() ? (clearTimeout(cloud.timer), cloud.timer = null, syncNow()) : Promise.resolve();
+    return step.then(function () {
+      if (!auto && connected() && cloud.status === 'error' &&
+        !confirm('De senaste ändringarna kunde inte sparas i OneDrive. Logga ut ändå? Då försvinner de.')) return;
+      busy = true;
+      var cid = od && od.cfg.clientId; // not a secret: lets "Logga in igen" work
+      if (od) od.forgetAll();
+      memStore.d = {};
+      state = defaultState();
+      clearAbroadStorage(sessionStorage);
+      return clearOffline().then(function () {
+        try { sessionStorage.setItem(LOGGED_OUT_FLAG, '1'); if (cid) sessionStorage.setItem('abroad.clientId', cid); } catch (e) { /* ignore */ }
+        var back = redirectUri();
+        location.replace(odModule ? odModule.logoutUrl(back) : back);
+      });
+    });
+  }
+
+  function loggedOutPage() {
+    try { sessionStorage.removeItem(LOGGED_OUT_FLAG); } catch (e) { /* ignore */ }
+    $('app').innerHTML = '<h1>Du är utloggad</h1><p class="lede">Du är utloggad från Abroad och från Microsoft. Inget från Abroad finns kvar i den här webbläsaren.</p>' +
+      '<p class="hint">Stäng fönstret när du är klar. Var det ett privat fönster försvinner även webbläsarens historik.</p>' +
+      '<button class="list-btn" id="loAgain">🖥️ Logga in igen, Inte min dator</button>' +
+      '<a class="app-version" href="https://karmadonkey.github.io/Familjeappar/">← Familjeappar</a>';
+    var cid = sessionGet('abroad.clientId');
+    try { sessionStorage.removeItem('abroad.clientId'); } catch (e) { /* ignore */ }
+    $('loAgain').onclick = function () {
+      try { sessionStorage.setItem(BORROWED_FLAG, '1'); if (cid) sessionStorage.setItem('abroad.onedrive.v1', JSON.stringify({ clientId: cid })); } catch (e) { /* ignore */ }
+      location.replace(redirectUri() + '#borrowed-login'); location.reload();
+    };
+  }
+
+  if (borrowed) {
+    ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) { document.addEventListener(ev, function () { lastActive = Date.now(); }, { passive: true }); });
+    setInterval(function () { if (Date.now() - lastActive > IDLE_LIMIT) { lastActive = Date.now(); borrowedExit(true); } }, 30000);
+    window.addEventListener('beforeunload', function (e) {
+      if (cloud.syncing || cloud.timer) { e.preventDefault(); e.returnValue = ''; }
+    });
   }
 
   /* ---------- Family and sharing ---------- */
@@ -2918,9 +3084,11 @@
     else if (act === 'legacy-unlock') legacyUnlockSheet();
     else if (act === 'od-login') login();
     else if (act === 'family-setup') familySetupSheet();
-    else if (act === 'cloud-hint-off') { try { localStorage.setItem(CLOUD_HINT_STORE, '1'); } catch (x) { /* ignore */ } render(); }
+    else if (act === 'cloud-hint-off') { try { store.setItem(CLOUD_HINT_STORE, '1'); } catch (x) { /* ignore */ } render(); }
     else if (act === 'add-doc') addDocSheet(scope);
     else if (act === 'save-sheet') saveSheet(scope);
+    else if (act === 'borrowed-start') borrowedStartSheet();
+    else if (act === 'borrowed-exit') borrowedExit(false);
     else if (act === 'view-doc') viewDocSheet(id, el.getAttribute('data-person'));
     else if (act === 'add-country') addCountrySheet();
     else if (act === 'view-item') viewItemSheet(scope, sec, id);
@@ -2948,9 +3116,12 @@
   });
   window.addEventListener('online', function () { if (connected()) syncNow(); });
 
+  if (loggedOut) { clearOffline(); loggedOutPage(); return; }
   load();
+  if (borrowed) { setSeen(APP_VERSION); clearOffline(); }
   render();
   initCloud();
+  if (borrowed) return; // no offline copy on a borrowed computer
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

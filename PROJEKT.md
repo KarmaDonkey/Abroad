@@ -14,7 +14,7 @@ och min dotter.
 
 - Repo: `KarmaDonkey/Abroad` (publikt).
 - Live: https://karmadonkey.github.io/Abroad/ via GitHub Pages.
-- Versionen står längst ner på sidan (v2.2 när den här filen skrevs). Den är en
+- Versionen står längst ner på sidan (v2.3 när den här filen skrevs). Den är en
   länk till sidan Om Abroad med ändringsloggen.
 
 ## Filer
@@ -130,6 +130,26 @@ och min dotter.
   vid ny sparning (conflictBehavior=replace).
 - `abroad.sheets.v1` på enheten minns när bladet sparades och en signatur av
   innehållet. Banner om resan börjar inom 21 dagar och bladet saknas eller är inaktuellt.
+
+### Nytt i v2.3: "Inte min dator"
+- Enligt "Nödåtkomst utan telefon" i projekt-navs konventioner. Väljs i
+  inloggningsbannern eller i inställningarna. Flaggan `abroad.borrowed` ligger i
+  sessionStorage (försvinner när fliken stängs).
+- Allt som annars ligger i localStorage går via `store`, som i det här läget är
+  ett minnesobjekt (`memStore`). OneDrive-kopplingen (Client ID, konto, mappars
+  id) ligger i sessionStorage, refresh-token bara i minnet (`keepToken: false`
+  i onedrive.js). Efter omladdning loggar appen in tyst (`prompt=none`) så länge
+  Microsoft minns personen; misslyckas det krävs vanlig inloggning.
+- Ingen service worker och ingen cache. Synk sker efter 0,3 s i stället för 1,5 s.
+- Inloggningen ber Microsoft visa kontoväljaren (`prompt=select_account`).
+- "Logga ut och rensa" (och automatiskt efter 30 minuter utan aktivitet):
+  synkar det som väntar, rensar minnet, Abroads nycklar i session- och
+  localStorage, cachen och service workern, och skickar till Microsofts
+  utloggning, som kommer tillbaka till en sida som säger att man är utloggad.
+- Byter man från vanligt läge på en enhet tas Abroads localStorage bort först
+  (efter en lyckad synk). Väljs läget på en dator där Abroad har egna uppgifter
+  utan att vara inloggad rörs de inte.
+- Säkerhetskopia (export/import) visas inte i läget.
 
 ## Planerat
 
